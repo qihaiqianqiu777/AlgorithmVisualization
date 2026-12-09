@@ -54,8 +54,25 @@
 
                 <aside class="panel code-panel">
                     <div class="panel-bar">
-                        <h2>伪代码</h2>
+                        <h2 id="code-heading">伪代码</h2>
                         <p id="progress" class="progress">0 / 0</p>
+                    </div>
+                    <div id="editor-wrap" hidden>
+                        <div class="editor-shell">
+                            <div id="editor-gutter" aria-hidden="true"></div>
+                            <div class="editor-code">
+                                <div id="editor-highlight" hidden></div>
+                                <textarea id="editor" spellcheck="false" aria-label="代码编辑器"></textarea>
+                            </div>
+                        </div>
+                        <p id="editor-error" class="editor-error" role="alert" hidden></p>
+                        <details class="editor-help">
+                            <summary>这里能写哪些 C++ 写法</summary>
+                            <p>这不是完整的 C++，浏览器里只跑一个够用的子集。可以写 <code>int</code>、<code>bool</code>、<code>if / else</code>、<code>while</code>、<code>for (int i = 0; i &lt; n; ++i)</code>，以及 <code>//</code> 注释。</p>
+                            <p>数组示例里，<code>n</code> 是长度，<code>arr[i]</code> 是第 i 根柱子。<code>swap(arr[i], arr[j])</code> 或 <code>std::swap</code> 会播放交换。比较两个 <code>arr</code> 元素时，柱子会高亮。</p>
+                            <p>图示例里，<code>start</code> 是起点，<code>adj[u]</code> 是邻居，<code>visited[u]</code> 一开始是 false，<code>visit(u)</code> 把节点涂红。可以用 <code>queue&lt;int&gt;</code> 的 <code>push</code>、<code>front</code>、<code>pop</code>、<code>empty</code>，以及 <code>for (int v : adj[u])</code>。</p>
+                            <p>不支持指针、类和自己定义的函数。执行超过 6000 步会当成死循环停下来，页面不会卡住。</p>
+                        </details>
                     </div>
                     <ol id="code-list"></ol>
                     <dl id="stats" class="stats"></dl>

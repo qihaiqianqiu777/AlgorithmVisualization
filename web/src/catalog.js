@@ -301,6 +301,22 @@ export const CATALOG = [
     },
 ];
 
+export const liveSearchSample = searchSample;
+
+export const LIVE_ALGO = {
+    id: "live",
+    name: "代码实时编辑",
+    english: "Live Code",
+    blurb: "左边改 C++ 风格的代码，右边的图会跟着重新跑。",
+    kind: "array",
+    family: "live",
+    code: [],
+    legend: sortLegend,
+    graphLegend,
+    hint: "停手不到半秒就会重新运行。写错了会在代码下面标出行号。",
+};
+
 export function findAlgo(id) {
+    if (id === "live") return LIVE_ALGO;
     return CATALOG.find((algo) => algo.id === id) ?? null;
 }

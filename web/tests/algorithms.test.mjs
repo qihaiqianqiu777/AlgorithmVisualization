@@ -192,6 +192,40 @@ test("二分查找能找到目标，也知道找不到", () => {
     assert.equal(missing.sorted.size, 0);
 });
 
+test("空数据、单个元素和不连通的图也会生成带行号的步骤", () => {
+    const emptyGraph = { nodes: [], adj: new Map(), edges: [], directed: false, startId: null };
+    for (const run of [runBfs, runDfs, runDijkstra, runPrim, runKruskal, runTopo]) {
+        const ops = run(emptyGraph);
+        assert.equal(ops.length, 1);
+        assert.equal(ops[0].role, "empty");
+        assert.equal(ops[0].codeLine, 0);
+    }
+    for (const run of [runBubble, runSelection, runInsertion]) {
+        const ops = run([]);
+        assert.equal(ops[0].role, "empty");
+        assert.ok(ops.every((step) => step.codeLine >= 0));
+        const single = run([7]);
+        assert.equal(single[0].type, "Done");
+        assert.ok(single[0].codeLine >= 0);
+    }
+    assert.equal(runWindow([], 3)[0].role, "empty");
+    const missing = runBinary([], 1);
+    assert.equal(missing.at(-1).codeLine, 13);
+
+    const disconnected = {
+        nodes: [{ id: 0 }, { id: 1 }],
+        adj: new Map([[0, []], [1, []]]),
+        edges: [],
+        directed: false,
+        startId: null,
+    };
+    const partial = runBfs(disconnected);
+    assert.equal(partial.at(-1).role, "partial");
+    assert.equal(partial.at(-1).leftOut, 1);
+    const forest = runKruskal(disconnected);
+    assert.equal(forest.at(-1).role, "forest");
+});
+
 test("滑动窗口找出和最大的一段", () => {
     const values = [1, 2, 3, 4, 5];
     const visual = finishArray(values, runWindow(values, 3));

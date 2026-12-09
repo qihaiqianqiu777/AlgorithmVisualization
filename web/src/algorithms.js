@@ -147,18 +147,21 @@ export const INSERTION_CODE = [
 ];
 
 export const BINARY_CODE = [
-    "function binarySearch(arr, target):",
-    "    left = 0",
-    "    right = arr.length - 1",
-    "    while left <= right:",
-    "        mid = left + (right - left) // 2",
-    "        if arr[mid] == target:",
-    "            return mid",
-    "        else if arr[mid] < target:",
-    "            left = mid + 1",
-    "        else:",
-    "            right = mid - 1",
-    "    return -1",
+    "int binarySearch(const vector<int>& arr, int target) {",
+    "    int left = 0;",
+    "    int right = (int)arr.size() - 1;",
+    "    while (left <= right) {",
+    "        int mid = left + (right - left) / 2;",
+    "        if (arr[mid] == target) {",
+    "            return mid;",
+    "        } else if (arr[mid] < target) {",
+    "            left = mid + 1;",
+    "        } else {",
+    "            right = mid - 1;",
+    "        }",
+    "    }",
+    "    return -1;",
+    "}",
 ];
 
 export const WINDOW_CODE = [
@@ -182,6 +185,17 @@ export const WINDOW_CODE = [
 
 function op(type, cur = -1, next = -1, codeLine = -1, duration = 0.4, extra = {}) {
     return { type, cur, next, codeLine, duration, value: 0, ...extra };
+}
+
+function emptySteps(note) {
+    return [op("Highlight", -1, -1, 0, 0.3, { role: "empty", note })];
+}
+
+function noteUnreached(operations, graph, reached, codeLine) {
+    const leftOut = graph.nodes.filter((node) => !reached.has(node.id)).length;
+    if (leftOut > 0) {
+        operations.push(op("Highlight", -1, -1, codeLine, 0.35, { role: "partial", leftOut }));
+    }
 }
 
 function pickStart(graph) {
@@ -230,7 +244,7 @@ function heapPop(heap, less) {
 }
 
 export function runBfs(graph) {
-    if (!graph.nodes.length) return [];
+    if (!graph.nodes.length) return emptySteps("图里还没有节点。先加几个节点，或点示例图。");
     const operations = [];
     const visited = new Set();
     const queue = [];
@@ -257,11 +271,12 @@ export function runBfs(graph) {
             queue.push(edge.to);
         }
     }
+    noteUnreached(operations, graph, visited, 11);
     return operations;
 }
 
 export function runDfs(graph) {
-    if (!graph.nodes.length) return [];
+    if (!graph.nodes.length) return emptySteps("图里还没有节点。先加几个节点，或点示例图。");
     const operations = [];
     const visited = new Set();
     const stack = [];
@@ -295,11 +310,12 @@ export function runDfs(graph) {
             stack.push(neighbor);
         }
     }
+    noteUnreached(operations, graph, visited, 12);
     return operations;
 }
 
 export function runDijkstra(graph) {
-    if (!graph.nodes.length) return [];
+    if (!graph.nodes.length) return emptySteps("图里还没有节点。先加几个节点，或点示例图。");
     const operations = [];
     const distance = new Map();
     const visited = new Set();
@@ -345,11 +361,12 @@ export function runDijkstra(graph) {
             }));
         }
     }
+    noteUnreached(operations, graph, visited, 16);
     return operations;
 }
 
 export function runPrim(graph) {
-    if (!graph.nodes.length) return [];
+    if (!graph.nodes.length) return emptySteps("图里还没有节点。先加几个节点，或点示例图。");
     const operations = [];
     const heap = [];
     const inTree = new Set();
@@ -391,6 +408,7 @@ export function runPrim(graph) {
             }));
         }
     }
+    noteUnreached(operations, graph, inTree, 14);
     return operations;
 }
 
@@ -402,7 +420,7 @@ function disjointFind(parent, node) {
 }
 
 export function runKruskal(graph) {
-    if (!graph.nodes.length) return [];
+    if (!graph.nodes.length) return emptySteps("图里还没有节点。先加几个节点，或点示例图。");
     const operations = [];
     const parent = new Map();
     const rank = new Map();
@@ -446,12 +464,15 @@ export function runKruskal(graph) {
         operations.push(op("VisitNode", edge.from, edge.to, 8, 0.2, { role: "accept", weight: edge.weight }));
         operations.push(op("VisitNode", edge.to, edge.from, 8, 0.2, { role: "visit" }));
     }
-    operations.push(op("Highlight", -1, -1, 9, 0.2));
+    const roots = new Set(graph.nodes.map((node) => disjointFind(parent, node.id)));
+    operations.push(op("Highlight", -1, -1, 9, 0.25, roots.size > 1
+        ? { role: "forest", leftOut: roots.size }
+        : {}));
     return operations;
 }
 
 export function runTopo(graph) {
-    if (!graph.nodes.length) return [];
+    if (!graph.nodes.length) return emptySteps("图里还没有节点。先加几个节点，或点示例图。");
     const operations = [];
     const indegree = new Map();
     const nodeIds = graph.nodes.map((node) => node.id).sort((a, b) => a - b);
@@ -502,9 +523,9 @@ export function runTopo(graph) {
     return operations;
 }
 
-function markDone(operations, first, last) {
+function markDone(operations, first, last, codeLine) {
     for (let index = first; index <= last; index += 1) {
-        operations.push(op("Done", index, -1, -1, 0.15));
+        operations.push(op("Done", index, -1, codeLine, 0.15));
     }
 }
 
@@ -512,8 +533,8 @@ export function runBubble(values) {
     const data = values.slice();
     const operations = [];
     if (data.length < 2) {
-        if (data.length === 1) operations.push(op("Done", 0, -1, -1, 0.15));
-        return operations;
+        if (data.length === 0) return emptySteps("数组是空的，没有可以排序的元素。");
+        return [op("Done", 0, -1, 0, 0.3)];
     }
     const size = data.length;
     for (let end = size - 1; end > 0; end -= 1) {
@@ -530,12 +551,12 @@ export function runBubble(values) {
         }
         if (!swapped) {
             operations.push(op("Highlight", -1, -1, 8, 0.2, { role: "break" }));
-            markDone(operations, 0, end);
+            markDone(operations, 0, end, 8);
             return operations;
         }
-        operations.push(op("Done", end, -1, -1, 0.15));
+        operations.push(op("Done", end, -1, 0, 0.15));
     }
-    operations.push(op("Done", 0, -1, -1, 0.15));
+    operations.push(op("Done", 0, -1, 11, 0.15));
     return operations;
 }
 
@@ -543,8 +564,8 @@ export function runSelection(values) {
     const data = values.slice();
     const operations = [];
     if (data.length < 2) {
-        if (data.length === 1) operations.push(op("Done", 0, -1, -1, 0.15));
-        return operations;
+        if (data.length === 0) return emptySteps("数组是空的，没有可以排序的元素。");
+        return [op("Done", 0, -1, 0, 0.3)];
     }
     const size = data.length;
     for (let start = 0; start < size; start += 1) {
@@ -562,7 +583,7 @@ export function runSelection(values) {
             [data[start], data[minIndex]] = [data[minIndex], data[start]];
             operations.push(op("Swap", start, minIndex, 8, 0.45));
         }
-        operations.push(op("Done", start, -1, -1, 0.15));
+        operations.push(op("Done", start, -1, 0, 0.15));
     }
     return operations;
 }
@@ -571,8 +592,8 @@ export function runInsertion(values) {
     const data = values.slice();
     const operations = [];
     if (data.length < 2) {
-        if (data.length === 1) operations.push(op("Done", 0, -1, -1, 0.15));
-        return operations;
+        if (data.length === 0) return emptySteps("数组是空的，没有可以排序的元素。");
+        return [op("Done", 0, -1, 0, 0.3)];
     }
     const size = data.length;
     for (let index = 1; index < size; index += 1) {
@@ -592,7 +613,7 @@ export function runInsertion(values) {
         data[current] = key;
         operations.push(op("Assign", current, index, 7, 0.35, { value: key }));
     }
-    markDone(operations, 0, size - 1);
+    markDone(operations, 0, size - 1, 7);
     return operations;
 }
 
@@ -603,7 +624,7 @@ export function runBinary(values, target) {
     let found = -1;
     while (left <= right) {
         const mid = left + Math.floor((right - left) / 2);
-        operations.push(op("Search", mid, -1, 4, 0.35, { value: target, left, right }));
+        operations.push(op("Search", mid, -1, 5, 0.35, { value: target, left, right }));
         if (values[mid] === target) {
             operations.push(op("Done", mid, -1, 6, 0.4, { value: target, left, right, found: true }));
             found = mid;
@@ -620,14 +641,14 @@ export function runBinary(values, target) {
         }
     }
     if (found < 0) {
-        operations.push(op("Highlight", -1, -1, 11, 0.3, { value: target, found: false }));
+        operations.push(op("Highlight", -1, -1, 13, 0.3, { value: target, found: false }));
     }
     return operations;
 }
 
 export function runWindow(values, windowSize) {
     const operations = [];
-    if (!values.length) return operations;
+    if (!values.length) return emptySteps("数组是空的，窗口没有可以滑动的数据。");
     const size = values.length;
     const k = Math.min(Math.max(1, windowSize), size);
     let currentSum = 0;
@@ -687,6 +708,7 @@ function edgeKey(from, to, directed) {
 }
 
 export function applyGraphStep(visual, step, algoId, directed = false) {
+    if (step.type === "Trace") return;
     visual.focusNode = step.cur >= 0 ? step.cur : -1;
     visual.focusEdge = step.cur >= 0 && step.next >= 0 ? [step.cur, step.next] : null;
 
@@ -753,6 +775,10 @@ export function settleArraySwap(visual) {
 }
 
 export function applyArrayStep(visual, step) {
+    if (step.type === "Trace") {
+        settleArraySwap(visual);
+        return;
+    }
     settleArraySwap(visual);
     visual.highlights = [];
     visual.mode = "none";
@@ -806,6 +832,10 @@ export function applyArrayStep(visual, step) {
 
 export function describeOp(algoId, step) {
     if (!step) return "可以改数据，然后播放或单步。";
+    if (step.role === "empty") return step.note || "没有可以演示的数据。";
+    if (step.role === "partial") return `从起点出发，还有 ${step.leftOut} 个节点走不到。图不连通时，只会处理连得到的那一部分。`;
+    if (step.role === "forest") return `图不连通，最后得到 ${step.leftOut} 棵树，而不是一棵。`;
+    if (step.type === "Trace") return "执行这一行。";
     if (step.role === "reject") return `边 ${step.cur} — ${step.next} 会成环，不选。`;
     if (step.role === "cycle") return "还有节点没排出来：图里存在环，或者有边的方向走不回去。";
     if (step.role === "break") return "这一轮没有交换，剩下的部分已经有序。";
