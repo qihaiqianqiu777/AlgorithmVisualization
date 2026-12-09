@@ -253,7 +253,7 @@ export function runBfs(graph) {
     queue.push(start);
     operations.push(op("ActivateNode", start, -1, 0, 0.45, { role: "select" }));
     visited.add(start);
-    operations.push(op("Highlight", start, -1, 1, 0.2));
+    operations.push(op("VisitNode", start, -1, 1, 0.35, { role: "visit" }));
 
     while (queue.length) {
         operations.push(op("Highlight", -1, -1, 2, 0.2));
@@ -266,7 +266,7 @@ export function runBfs(graph) {
             if (visited.has(edge.to)) continue;
             operations.push(op("Highlight", current, edge.to, 6, 0.2));
             visited.add(edge.to);
-            operations.push(op("Highlight", current, edge.to, 7, 0.2));
+            operations.push(op("VisitNode", edge.to, current, 7, 0.35, { role: "visit" }));
             operations.push(op("ActivateNode", edge.to, current, 8, 0.45, { role: "enqueue" }));
             queue.push(edge.to);
         }
@@ -297,7 +297,7 @@ export function runDfs(graph) {
         }
 
         visited.add(current);
-        operations.push(op("Highlight", current, -1, 6, 0.2));
+        operations.push(op("VisitNode", current, -1, 6, 0.35, { role: "visit" }));
         operations.push(op("VisitNode", current, -1, 7, 0.45, { role: "visit" }));
 
         const list = neighbors(graph, current);

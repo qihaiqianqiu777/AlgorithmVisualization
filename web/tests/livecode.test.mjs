@@ -240,6 +240,72 @@ int main() {
     );
 });
 
+test("下一行是别的声明时，缺分号仍标在少写分号的那一行", () => {
+    const source = `#include <bits/stdc++.h>
+using namespace std;
+
+int main() {
+    vector<int> arr1 = {5, 1, 4, 2, 8, 3}
+    int n = (int)arr1.size();
+    return n;
+}`;
+    assert.throws(
+        () => runLiveCode(source),
+        (error) => error instanceof LiveCodeError && error.line === 5 && error.message.includes("分号"),
+    );
+});
+
+test("bool 数组写成 true 的节点会标成已访问，不调用 visit", () => {
+    const source = `#include <bits/stdc++.h>
+using namespace std;
+void addEdge(vector<vector<int>>& adj, int u, int v) {
+    adj[u].push_back(v);
+    adj[v].push_back(u);
+}
+void bfs(vector<vector<int>>& adj, bool seen[], int start) {
+    vector<int> q;
+    q.push_back(start);
+    seen[start] = true;
+    int head = 0;
+    while (head < (int)q.size()) {
+        int current = q[head];
+        ++head;
+        for (int neighbor : adj[current]) {
+            if (!seen[neighbor]) {
+                seen[neighbor] = true;
+                q.push_back(neighbor);
+            }
+        }
+    }
+}
+int main() {
+    vector<vector<int>> adj(4);
+    bool seen[4];
+    addEdge(adj, 0, 1);
+    addEdge(adj, 0, 2);
+    addEdge(adj, 1, 3);
+    bfs(adj, seen, 0);
+    return 0;
+}`;
+    const result = runLiveCode(source);
+    assert.equal(result.kind, "graph");
+    assert.deepEqual(result.visits, [0, 1, 2, 3]);
+    const visual = createGraphVisual();
+    let matched = false;
+    for (const step of result.ops) {
+        applyGraphStep(visual, step, "live", false);
+        const seen = [...step.vars.locals, ...step.vars.globals].find((item) => item.name === "seen");
+        if (!seen || seen.value.replaceAll(" ", "") !== "[true,true,true,false]") continue;
+        matched = true;
+        assert.equal(visual.nodeState.get(0), "visited");
+        assert.equal(visual.nodeState.get(1), "visited");
+        assert.equal(visual.nodeState.get(2), "visited");
+        assert.notEqual(visual.nodeState.get(3), "visited");
+        break;
+    }
+    assert.equal(matched, true);
+});
+
 test("多个 vector<int> 都会被认出来", () => {
     const source = `#include <bits/stdc++.h>
 using namespace std;

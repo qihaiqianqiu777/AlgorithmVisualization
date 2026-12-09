@@ -144813,6 +144813,7 @@ function createCppEditor(element, value, onChange, onBreakpoints) {
     tabSize: 4,
     insertSpaces: true,
     wordWrap: "off",
+    wrappingIndent: "indent",
     bracketPairColorization: { enabled: true },
     autoClosingBrackets: "languageDefined",
     autoIndent: "full",
@@ -144874,7 +144875,10 @@ function createCppEditor(element, value, onChange, onBreakpoints) {
     },
     focus: () => editor2.focus(),
     setCompact(compact) {
-      editor2.updateOptions({ fontSize: compact ? 12 : 14 });
+      editor2.updateOptions({
+        fontSize: compact ? 12 : 14,
+        wordWrap: compact ? "on" : "off"
+      });
       editor2.layout();
     },
     getBreakpoints: () => breakpointLines.slice(),

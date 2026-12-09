@@ -445,7 +445,7 @@ function renderWelcome() {
     const graphNote = document.createElement("p");
     graphNote.textContent = "图算法：空白处点一下加节点，右键依次点两个节点连线。双击孤立节点或边会删掉。拖拽可以移动。";
     const codeNote = document.createElement("p");
-    codeNote.textContent = "实时编辑里写 C++，停手后重跑。queue<int> 和 stack<int> 会在运行前换成 vector，行号不变。名叫 arr 的 vector 画成柱子，visit(u) 给节点上色。";
+    codeNote.textContent = "实时编辑里写 C++，停手后重算，不会自己播放。queue<int> 和 stack<int> 会在运行前换成 vector，行号不变。bool 数组里写成 true 的下标会把对应节点标成已访问。";
     const playNote = document.createElement("p");
     playNote.textContent = "空格播放或暂停，左右方向键单步，R 重置。Ctrl+F 在编辑器里查找。";
     how.append(howLabel, graphNote, codeNote, playNote);

@@ -111,6 +111,21 @@ test("广度优先按层访问", () => {
     assert.deepEqual(visual.visitOrder, [0, 1, 2, 3, 4, 5, 6]);
 });
 
+test("广度优先写入 visited 时就把节点标成已访问", () => {
+    const graph = toAlgoGraph(graphFromSample(CATALOG.find((item) => item.id === "bfs").sample));
+    const ops = runBfs(graph);
+    const firstNeighbor = ops.find((step) => step.type === "VisitNode" && step.cur === 1);
+    assert.equal(firstNeighbor.codeLine, 7);
+    const visual = createGraphVisual();
+    for (const step of ops) {
+        applyGraphStep(visual, step, "bfs", false);
+        if (step === firstNeighbor) break;
+    }
+    assert.equal(visual.nodeState.get(0), "visited");
+    assert.equal(visual.nodeState.get(1), "visited");
+    assert.notEqual(visual.nodeState.get(3), "visited");
+});
+
 test("深度优先先走一条分叉到底", () => {
     const graph = toAlgoGraph(graphFromSample(CATALOG.find((item) => item.id === "dfs").sample));
     const ops = runDfs(graph);

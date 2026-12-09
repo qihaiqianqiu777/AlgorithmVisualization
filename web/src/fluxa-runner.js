@@ -301,8 +301,33 @@ export function adjustMissingSemicolon(source, line, column, message) {
     if (before.trim()) return { line, column };
     let previous = line - 1;
     while (previous > 0 && !(lines[previous - 1] || "").trim()) previous -= 1;
-    if (previous < 1) return { line, column };
+    if (previous < 1 || previous === line) return { line, column };
     return { line: previous, column: 1 };
+}
+
+function boolMasks(state) {
+    const masks = new Map();
+    for (const variable of varsOf(state)) {
+        const match = /<(?:array|vector)#(\d+)>/.exec(String(variable.value ?? ""));
+        if (!match) continue;
+        const ref = Number(match[1]);
+        if (masks.has(ref)) continue;
+        const store = state.arrays?.find((item) => item.ref === ref);
+        if (!store || store.elementType !== "bool") continue;
+        masks.set(ref, store.values.map((value) => value === true || value === "true"));
+    }
+    return masks;
+}
+
+function turnedOnNodes(before, after) {
+    const ids = [];
+    for (const [ref, values] of after) {
+        const previous = before.get(ref) || [];
+        values.forEach((flag, index) => {
+            if (flag && !previous[index] && !ids.includes(index)) ids.push(index);
+        });
+    }
+    return ids;
 }
 
 function readInitializer(source, name) {
@@ -591,6 +616,8 @@ export function runLiveCode(source) {
     let lastUserLine = 1;
     const graphSource = /\bvoid\s+visit\s*\(/.test(source) || /\baddEdge\s*\(/.test(source);
     const kind = tableName ? "table" : graphSource ? "graph" : "array";
+    const trackVisited = graphSource && !tableName;
+    let previousMasks = trackVisited ? boolMasks(session.getState()) : new Map();
     const initialVars = snapshotVars(session.getState());
 
     function finish(op, state, arr) {
@@ -634,7 +661,13 @@ export function runLiveCode(source) {
         const structKey = structures.map((item) => `${item.name}:${item.values.join(",")}`).join(";");
         const user = activeUserLine(state, prepared);
         if (user > 0) lastUserLine = user;
-        const key = `${user}|${arr ? arr.join(",") : ""}|${visit ?? ""}|${structKey}|${state.status}`;
+        const masks = trackVisited ? boolMasks(state) : new Map();
+        const marked = trackVisited ? turnedOnNodes(previousMasks, masks) : [];
+        previousMasks = masks;
+        const maskKey = trackVisited
+            ? [...masks.values()].map((values) => values.map((flag) => (flag ? "1" : "0")).join("")).join(";")
+            : "";
+        const key = `${user}|${arr ? arr.join(",") : ""}|${visit ?? ""}|${structKey}|${maskKey}|${state.status}`;
         if (key === lastKey) {
             stale += 1;
             if (stale >= MAX_STALE_STEPS) {
@@ -644,7 +677,21 @@ export function runLiveCode(source) {
             stale = 0;
             lastKey = key;
             const codeLine = Math.max(0, lastUserLine - 1);
-            if (visit != null && !seenVisits.includes(visit)) {
+            const freshVisited = marked.filter((id) => !seenVisits.includes(id));
+            if (freshVisited.length) {
+                for (const id of freshVisited) {
+                    seenVisits.push(id);
+                    finish({
+                        type: "VisitNode",
+                        cur: id,
+                        next: -1,
+                        codeLine,
+                        duration: 0.4,
+                        value: 0,
+                        role: "visit",
+                    }, state, arr);
+                }
+            } else if (visit != null && !seenVisits.includes(visit)) {
                 seenVisits.push(visit);
                 finish({
                     type: "VisitNode",
