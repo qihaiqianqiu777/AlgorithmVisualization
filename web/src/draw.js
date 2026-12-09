@@ -393,3 +393,51 @@ export function drawArray(ctx, width, height, visual, time) {
         }
     });
 }
+
+export function drawStructures(ctx, width, height, structures) {
+    if (!structures?.length || height < 8) return;
+    const rowHeight = height / structures.length;
+    structures.forEach((item, row) => {
+        const top = row * rowHeight;
+        const cells = item.values || [];
+        ctx.fillStyle = "#252526";
+        ctx.fillRect(0, top, width, rowHeight);
+        ctx.fillStyle = "#bbbbbb";
+        ctx.font = "12px WenQuanYi Micro Hei, PingFang SC, sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        const head = item.kind === "queue" ? "队头" : "栈底";
+        const tail = item.kind === "queue" ? "队尾" : "栈顶";
+        ctx.fillText(`${item.name} ${head}`, 8, top + rowHeight / 2);
+        const labelWidth = 36;
+        const startX = 86;
+        const gap = 6;
+        const available = Math.max(40, width - startX - labelWidth - 12);
+        const size = cells.length
+            ? Math.max(16, Math.min(34, (available - gap * Math.max(0, cells.length - 1)) / cells.length))
+            : 28;
+        if (!cells.length) {
+            ctx.fillStyle = "#858585";
+            ctx.fillText("空", startX, top + rowHeight / 2);
+            return;
+        }
+        cells.forEach((value, index) => {
+            const x = startX + index * (size + gap);
+            const y = top + Math.max(4, (rowHeight - size) / 2);
+            const front = item.kind === "queue" && index === 0;
+            const back = index === cells.length - 1;
+            ctx.fillStyle = front ? "#1f9d55" : back ? (item.kind === "stack" ? "#e39b32" : "#3d74d6") : "#2f80ed";
+            roundRect(ctx, x, y, size, Math.min(size, rowHeight - 8), 4);
+            ctx.fill();
+            ctx.fillStyle = "#ffffff";
+            ctx.font = `700 ${Math.max(10, Math.min(13, size * 0.42))}px WenQuanYi Micro Hei, PingFang SC, sans-serif`;
+            ctx.textAlign = "center";
+            ctx.fillText(String(value), x + size / 2, y + Math.min(size, rowHeight - 8) / 2);
+        });
+        const endX = startX + cells.length * (size + gap) + 4;
+        ctx.fillStyle = "#bbbbbb";
+        ctx.font = "12px WenQuanYi Micro Hei, PingFang SC, sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText(tail, endX, top + rowHeight / 2);
+    });
+}

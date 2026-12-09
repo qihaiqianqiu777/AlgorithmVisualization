@@ -144812,7 +144812,7 @@ function createCppEditor(element, value, onChange) {
     scrollBeyondLastLine: false,
     tabSize: 4,
     insertSpaces: true,
-    wordWrap: "on",
+    wordWrap: "off",
     bracketPairColorization: { enabled: true },
     autoClosingBrackets: "languageDefined",
     autoIndent: "full",
@@ -144820,7 +144820,7 @@ function createCppEditor(element, value, onChange) {
     padding: { top: 8, bottom: 8 },
     overviewRulerLanes: 0,
     hideCursorInOverviewRuler: true,
-    scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 }
+    scrollbar: { vertical: "visible", horizontal: "visible", verticalScrollbarSize: 10, horizontalScrollbarSize: 10 }
   });
   let applying = false;
   let decorations = [];
@@ -144849,7 +144849,11 @@ function createCppEditor(element, value, onChange) {
       }]);
       editor2.revealLine(line);
     },
-    focus: () => editor2.focus()
+    focus: () => editor2.focus(),
+    setCompact(compact) {
+      editor2.updateOptions({ fontSize: compact ? 12 : 14 });
+      editor2.layout();
+    }
   };
 }
 export {

@@ -32,7 +32,7 @@ export function createCppEditor(element, value, onChange) {
         scrollBeyondLastLine: false,
         tabSize: 4,
         insertSpaces: true,
-        wordWrap: "on",
+        wordWrap: "off",
         bracketPairColorization: { enabled: true },
         autoClosingBrackets: "languageDefined",
         autoIndent: "full",
@@ -40,7 +40,7 @@ export function createCppEditor(element, value, onChange) {
         padding: { top: 8, bottom: 8 },
         overviewRulerLanes: 0,
         hideCursorInOverviewRuler: true,
-        scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
+        scrollbar: { vertical: "visible", horizontal: "visible", verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
     });
     let applying = false;
     let decorations = [];
@@ -70,5 +70,9 @@ export function createCppEditor(element, value, onChange) {
             editor.revealLine(line);
         },
         focus: () => editor.focus(),
+        setCompact(compact) {
+            editor.updateOptions({ fontSize: compact ? 12 : 14 });
+            editor.layout();
+        },
     };
 }

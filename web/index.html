@@ -57,6 +57,10 @@
                     <aside class="panel code-panel">
                         <div class="panel-bar">
                             <h2 id="code-heading">伪代码</h2>
+                            <div id="editor-actions" class="editor-actions" hidden>
+                                <button type="button" id="copy-code">复制代码</button>
+                                <button type="button" id="download-code">下载 .cpp</button>
+                            </div>
                             <p id="progress" class="progress">0 / 0</p>
                         </div>
                         <div id="editor-wrap" hidden>
@@ -66,11 +70,15 @@
                                 <summary>这段 C++ 能写什么</summary>
                                 <p>编辑器是 Monaco，和 VS Code 一样，有语法高亮、括号配对、自动缩进和查找替换（Ctrl+F）。代码由 Fluxa-WebCP 在浏览器里解释，不是本机的 g++。</p>
                                 <p>可以用 <code>int</code>、<code>long long</code>、<code>double</code>、<code>bool</code>、<code>char</code>、<code>string</code>、<code>vector</code>、<code>map</code>、<code>pair</code>、<code>tuple</code>、指针和引用，也可以写自己的函数和递归。<code>if</code>、<code>for</code>、<code>while</code>、范围 for、<code>cin</code> / <code>cout</code>、<code>swap</code>、<code>sort</code>、<code>#include</code>、<code>#define</code> 都可以。</p>
-                                <p>名叫 <code>arr</code> 的 <code>vector&lt;int&gt;</code> 会画成柱子。<code>visit(u)</code> 会把内置图上的节点涂红。Fluxa 没有 <code>queue</code> 和 <code>stack</code>，广度优先示例用 <code>vector</code> 加一个下标当队列。</p>
+                                <p>名叫 <code>arr</code> 的 <code>vector&lt;int&gt;</code> 会画成柱子。<code>visit(u)</code> 会把图上的节点涂红。可以直接写 <code>queue&lt;int&gt;</code> 和 <code>stack&lt;int&gt;</code> 的 <code>push</code>、<code>pop</code>、<code>front</code>、<code>top</code>，运行前会补上一段 <code>vector</code> 实现，编辑器里的行号不变。图模式在代码里是 <code>vector&lt;vector&lt;int&gt;&gt; adj(n)</code> 加 <code>addEdge</code> 时，画布上的改动能写回去。</p>
                                 <p>不支持 <code>struct</code> / <code>class</code>、<code>new</code> / <code>delete</code>。同一步停太久会当成死循环停下来，页面不会卡住。</p>
                             </details>
                         </div>
                         <ol id="code-list"></ol>
+                        <section id="var-panel" class="var-panel" hidden>
+                            <h2>变量</h2>
+                            <div id="var-list"></div>
+                        </section>
                         <dl id="stats" class="stats"></dl>
                     </aside>
                 </div>

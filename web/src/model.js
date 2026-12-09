@@ -100,6 +100,20 @@ export function removeNode(model, id, { isolatedOnly = false } = {}) {
     return { ok: true };
 }
 
+export function compactGraph(model) {
+    const ordered = [...model.nodes].sort((left, right) => left.id - right.id);
+    const map = new Map(ordered.map((node, index) => [node.id, index]));
+    model.nodes = ordered.map((node, index) => ({ ...node, id: index }));
+    model.edges = model.edges.map((edge) => ({
+        ...edge,
+        from: map.get(edge.from),
+        to: map.get(edge.to),
+    }));
+    model.nextId = model.nodes.length;
+    if (model.startId != null) model.startId = map.get(model.startId) ?? null;
+    return model;
+}
+
 export function moveNode(model, id, x, y, metrics) {
     const node = nodeById(model, id);
     if (!node) return false;

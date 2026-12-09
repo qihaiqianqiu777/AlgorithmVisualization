@@ -2,7 +2,19 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { applyArrayStep, applyGraphStep, createArrayVisual, createGraphVisual, settleArraySwap } from "../src/algorithms.js";
-import { BFS_SOURCE, BUBBLE_SOURCE, LiveCodeError, runLiveCode } from "../src/fluxa-runner.js";
+import { compactGraph } from "../src/model.js";
+import {
+    BFS_SOURCE,
+    BUBBLE_SOURCE,
+    LiveCodeError,
+    QUEUE_BFS_SOURCE,
+    STACK_DFS_SOURCE,
+    layoutGraph,
+    prepareFluxaSource,
+    runLiveCode,
+    syncGraphSource,
+    userLine,
+} from "../src/fluxa-runner.js";
 
 function sorted(values, ops) {
     const visual = createArrayVisual(values);
@@ -52,6 +64,79 @@ test("语法错误带上行号", () => {
         (error) => error instanceof LiveCodeError && error.line === 1 && /分号|semicolon|';'/.test(error.message),
     );
 });
+
+test("queue 广度优先会访问全部节点，并且行号还在用户代码里", () => {
+    const prepared = prepareFluxaSource(QUEUE_BFS_SOURCE);
+    assert.ok(prepared.offset > 0);
+    assert.equal(prepared.source.includes("queue<int>"), false);
+    assert.equal(userLine(prepared.insertAt + prepared.offset + 2, prepared.insertAt, prepared.offset), 4);
+    const result = runLiveCode(QUEUE_BFS_SOURCE);
+    assert.equal(result.kind, "graph");
+    assert.deepEqual(result.visits, [0, 1, 2, 3, 4, 5, 6]);
+    const userLines = QUEUE_BFS_SOURCE.split("\n").length;
+    assert.ok(result.ops.every((step) => step.codeLine >= 0 && step.codeLine < userLines));
+    const queued = result.ops.filter((step) => step.structures.some((item) => item.kind === "queue" && item.values.length));
+    assert.ok(queued.length > 0);
+    assert.equal(queued[0].structures[0].values[0] !== undefined, true);
+    assert.ok(result.ops.some((step) => step.vars.locals.length > 0));
+});
+
+test("stack 深度优先会走出一条路径，栈顶在数组末尾", () => {
+    const result = runLiveCode(STACK_DFS_SOURCE);
+    assert.deepEqual(result.visits, [0, 2, 6, 5, 1, 4, 3]);
+    const stacked = result.ops.find((step) => step.structures.some((item) => item.kind === "stack" && item.values.length > 1));
+    assert.ok(stacked);
+    const stack = stacked.structures.find((item) => item.kind === "stack");
+    assert.equal(stack.values.at(-1) !== undefined, true);
+});
+
+test("用了 queue 的语法错误仍按用户看到的行号报", () => {
+    const source = `#include <bits/stdc++.h>
+using namespace std;
+int main() {
+    queue<int> q
+    return 0;
+}
+`;
+    assert.throws(
+        () => runLiveCode(source),
+        (error) => error instanceof LiveCodeError && error.line === 5,
+    );
+});
+
+test("冒泡每一步都带变量快照", () => {
+    const result = runLiveCode(BUBBLE_SOURCE);
+    assert.ok(result.initialVars);
+    assert.ok(result.ops.some((step) => step.vars.locals.some((item) => item.name === "i")));
+});
+
+test("画布上的边可以写回 addEdge", () => {
+    const graph = layoutGraph(graphSpec(BFS_SOURCE));
+    graph.edges.push({ from: 0, to: 3, weight: 1 });
+    const synced = syncGraphSource(BFS_SOURCE, graph);
+    assert.equal(synced.ok, true);
+    assert.ok(synced.source.includes("addEdge(adj, 0, 3);"));
+    const removed = layoutGraph(graphSpec(BFS_SOURCE));
+    removed.nodes = removed.nodes.filter((node) => node.id !== 6);
+    removed.edges = removed.edges.filter((edge) => edge.from !== 6 && edge.to !== 6);
+    compactGraph(removed);
+    const shrunk = syncGraphSource(BFS_SOURCE, removed);
+    assert.equal(shrunk.ok, true);
+    assert.match(shrunk.source, /adj\(6\)/);
+    assert.equal(shrunk.source.includes("addEdge(adj, 2, 6)"), false);
+});
+
+function graphSpec(source) {
+    return {
+        count: 7,
+        startId: 0,
+        edges: [...source.matchAll(/addEdge\s*\(\s*adj\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/g)].map((match) => ({
+            from: Number(match[1]),
+            to: Number(match[2]),
+            weight: 1,
+        })),
+    };
+}
 
 test("死循环会在步数上限处停下来", () => {
     assert.throws(

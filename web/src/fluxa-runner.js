@@ -64,6 +64,106 @@ int main() {
 }
 `;
 
+export const QUEUE_BFS_SOURCE = `#include <bits/stdc++.h>
+using namespace std;
+
+void visit(int u) {
+    int seen = u;
+}
+
+void addEdge(vector<vector<int>>& adj, int u, int v) {
+    adj[u].push_back(v);
+    adj[v].push_back(u);
+}
+
+void bfs(vector<vector<int>>& adj, bool visited[], int start) {
+    queue<int> q;
+    q.push(start);
+    visited[start] = true;
+    while (!q.empty()) {
+        int current = q.front();
+        q.pop();
+        visit(current);
+        for (int neighbor : adj[current]) {
+            if (!visited[neighbor]) {
+                visited[neighbor] = true;
+                q.push(neighbor);
+            }
+        }
+    }
+}
+
+int main() {
+    vector<vector<int>> adj(7);
+    bool visited[7];
+    addEdge(adj, 0, 1);
+    addEdge(adj, 0, 2);
+    addEdge(adj, 1, 3);
+    addEdge(adj, 1, 4);
+    addEdge(adj, 2, 5);
+    addEdge(adj, 2, 6);
+    bfs(adj, visited, 0);
+    return 0;
+}
+`;
+
+export const STACK_DFS_SOURCE = `#include <bits/stdc++.h>
+using namespace std;
+
+void visit(int u) {
+    int seen = u;
+}
+
+void addEdge(vector<vector<int>>& adj, int u, int v) {
+    adj[u].push_back(v);
+    adj[v].push_back(u);
+}
+
+void dfs(vector<vector<int>>& adj, bool visited[], int start) {
+    stack<int> s;
+    s.push(start);
+    while (!s.empty()) {
+        int current = s.top();
+        s.pop();
+        if (visited[current]) continue;
+        visited[current] = true;
+        visit(current);
+        for (int neighbor : adj[current]) {
+            if (!visited[neighbor]) s.push(neighbor);
+        }
+    }
+}
+
+int main() {
+    vector<vector<int>> adj(7);
+    bool visited[7];
+    addEdge(adj, 0, 1);
+    addEdge(adj, 0, 2);
+    addEdge(adj, 1, 3);
+    addEdge(adj, 1, 4);
+    addEdge(adj, 2, 5);
+    addEdge(adj, 2, 6);
+    dfs(adj, visited, 0);
+    return 0;
+}
+`;
+
+const CONTAINER_PRELUDE = [
+    "void __av_qpush(vector<int>& q, int x) { q.push_back(x); }",
+    "int __av_qfront(vector<int>& q) { return (int)q[0]; }",
+    "int __av_qback(vector<int>& q) { return (int)q.back(); }",
+    "void __av_qpop(vector<int>& q) {",
+    "    int n = (int)q.size();",
+    "    for (int i = 1; i < n; ++i) q[i - 1] = q[i];",
+    "    q.pop_back();",
+    "}",
+    "bool __av_qempty(vector<int>& q) { return q.empty(); }",
+    "void __av_spush(vector<int>& s, int x) { s.push_back(x); }",
+    "int __av_stop(vector<int>& s) { return (int)s.back(); }",
+    "void __av_spop(vector<int>& s) { s.pop_back(); }",
+    "bool __av_sempty(vector<int>& s) { return s.empty(); }",
+].join("\n");
+
 export class LiveCodeError extends Error {
     constructor(message, line = 1) {
         super(message);
@@ -153,7 +253,140 @@ export function graphSpecFromSource(source) {
     if (sized) count = Number(sized[1]);
     for (const edge of edges) count = Math.max(count, edge.from + 1, edge.to + 1);
     if (!count && /\bvisit\s*\(/.test(source)) count = 7;
-    return { count, edges };
+    let startId = 0;
+    const start = source.match(/\b(?:bfs|dfs)\s*\(\s*\w+\s*,\s*\w+\s*,\s*(\d+)\s*\)/);
+    if (start) startId = Number(start[1]);
+    return { count, edges, startId };
+}
+
+function isInComment(source, index) {
+    const start = source.lastIndexOf("\n", index - 1) + 1;
+    return source.slice(start, index).includes("//");
+}
+
+function findParen(text, openIndex) {
+    let depth = 0;
+    for (let index = openIndex; index < text.length; index += 1) {
+        if (text[index] === "(") depth += 1;
+        else if (text[index] === ")") {
+            depth -= 1;
+            if (depth === 0) return index;
+        }
+    }
+    return -1;
+}
+
+function renderContainerCall(kind, method, name, args) {
+    const prefix = kind === "stack" ? "s" : "q";
+    if (method === "push") return `__av_${prefix}push(${name}, ${args})`;
+    if (kind === "queue" && method === "front") return `__av_qfront(${name})`;
+    if (kind === "queue" && method === "back") return `__av_qback(${name})`;
+    if (kind === "stack" && method === "top") return `__av_stop(${name})`;
+    if (method === "pop") return `__av_${prefix}pop(${name})`;
+    if (method === "empty") return `__av_${prefix}empty(${name})`;
+    return null;
+}
+
+export function userLine(fluxaLine, insertAt, offset) {
+    const line = Number(fluxaLine) || 1;
+    if (!offset) return line;
+    if (line <= insertAt) return line;
+    if (line <= insertAt + offset) return 0;
+    return line - offset;
+}
+
+export function prepareFluxaSource(source) {
+    const kinds = new Map();
+    const declared = source.split("\n").map((line) => {
+        const commentAt = line.indexOf("//");
+        const code = commentAt >= 0 ? line.slice(0, commentAt) : line;
+        const rest = commentAt >= 0 ? line.slice(commentAt) : "";
+        const next = code.replace(
+            /(?:std\s*::\s*)?(queue|stack)\s*<\s*int\s*>\s*(&?)\s*([A-Za-z_]\w*)/g,
+            (_full, kind, ref, name) => {
+                kinds.set(name, kind);
+                return `vector<int>${ref ? "&" : ""} ${name}`;
+            },
+        );
+        return next + rest;
+    }).join("\n");
+    if (kinds.size === 0) {
+        return { source, kinds, insertAt: 0, offset: 0 };
+    }
+    const names = [...kinds.keys()].map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    let rewritten = declared;
+    for (let guard = 0; guard < 1000; guard += 1) {
+        const call = new RegExp(`\\b(${names})\\s*\\.\\s*(push|pop|front|back|top|empty)\\s*\\(`, "g");
+        const matches = [...rewritten.matchAll(call)].filter((match) => !isInComment(rewritten, match.index));
+        if (!matches.length) break;
+        const match = matches[matches.length - 1];
+        const close = findParen(rewritten, match.index + match[0].length - 1);
+        if (close < 0) break;
+        const args = rewritten.slice(match.index + match[0].length, close);
+        const rendered = renderContainerCall(kinds.get(match[1]), match[2], match[1], args);
+        if (!rendered) break;
+        rewritten = rewritten.slice(0, match.index) + rendered + rewritten.slice(close + 1);
+    }
+    const lines = rewritten.split("\n");
+    let insertAt = 0;
+    for (let index = 0; index < lines.length; index += 1) {
+        if (/^\s*#include\b/.test(lines[index]) || /^\s*using\s+namespace\b/.test(lines[index])) insertAt = index + 1;
+    }
+    const prelude = CONTAINER_PRELUDE.split("\n");
+    lines.splice(insertAt, 0, ...prelude);
+    return { source: lines.join("\n"), kinds, insertAt, offset: prelude.length };
+}
+
+function activeUserLine(state, prepared) {
+    const frames = state.callStack || [];
+    for (let index = frames.length - 1; index >= 0; index -= 1) {
+        if (String(frames[index].functionName || "").startsWith("__av_")) continue;
+        const mapped = userLine(frames[index].line, prepared.insertAt, prepared.offset);
+        if (mapped > 0) return mapped;
+    }
+    return userLine(state.currentLine, prepared.insertAt, prepared.offset);
+}
+
+export function syncGraphSource(source, graph) {
+    const decl = /vector\s*<\s*vector\s*<\s*int\s*>\s*>\s+(\w+)\s*\(\s*(\d+)\s*\)/.exec(source);
+    if (!decl) {
+        return { ok: false, reason: "代码里没有 vector<vector<int>> adj(n) 这种写法，画布改动写不回去。" };
+    }
+    const ids = graph.nodes.map((node) => node.id).sort((left, right) => left - right);
+    if (ids.some((id, index) => id !== index)) {
+        return { ok: false, reason: "节点编号不连续，没法写回邻接表。" };
+    }
+    const name = decl[1];
+    const size = ids.length;
+    let next = source.replace(decl[0], `vector<vector<int>> ${name}(${size})`);
+    next = next.replace(/bool\s+visited\s*\[\s*\d+\s*\]/, `bool visited[${Math.max(size, 1)}]`);
+    const edgeRe = new RegExp(`addEdge\\s*\\(\\s*${name}\\s*,\\s*\\d+\\s*,\\s*\\d+\\s*\\)\\s*;`, "g");
+    const found = [...next.matchAll(edgeRe)];
+    const indent = found.length
+        ? (next.slice(0, found[0].index).match(/(?:^|\n)([ \t]*)$/)?.[1] || "    ")
+        : "    ";
+    const block = graph.edges.map((edge) => `${indent}addEdge(${name}, ${edge.from}, ${edge.to});`).join("\n");
+    if (found.length) {
+        for (let index = 1; index < found.length; index += 1) {
+            const between = next.slice(found[index - 1].index + found[index - 1][0].length, found[index].index);
+            if (!/^\s*$/.test(between)) {
+                return { ok: false, reason: "addEdge 调用中间夹了别的语句，没法安全地写回。" };
+            }
+        }
+        const start = found[0].index;
+        const last = found[found.length - 1];
+        next = next.slice(0, start) + block + next.slice(last.index + last[0].length);
+    } else if (block) {
+        const at = next.indexOf(`vector<vector<int>> ${name}(${size})`);
+        const lineEnd = next.indexOf("\n", at);
+        const insertAt = lineEnd === -1 ? next.length : lineEnd + 1;
+        next = `${next.slice(0, insertAt)}${block}\n${next.slice(insertAt)}`;
+    }
+    if (graph.startId != null) {
+        const startRe = new RegExp(`\\b(bfs|dfs)\\s*\\(\\s*${name}\\s*,\\s*visited\\s*,\\s*\\d+\\s*\\)`);
+        next = next.replace(startRe, (_full, fn) => `${fn}(${name}, visited, ${graph.startId})`);
+    }
+    return { ok: true, source: next };
 }
 
 function presetPosition(id, count) {
@@ -182,7 +415,7 @@ export function layoutGraph(spec) {
         directed: false,
         weighted: false,
         nextId: spec.count,
-        startId: 0,
+        startId: spec.startId ?? 0,
     };
 }
 
@@ -194,14 +427,62 @@ function initialArray(source) {
     return parts.map((item) => Number(item));
 }
 
+function expandRef(state, refText) {
+    const match = /^<(?:vector|array)#(\d+)>$/.exec(refText);
+    if (!match) return refText;
+    const store = state.arrays.find((item) => item.ref === Number(match[1]));
+    if (!store) return refText;
+    return `[${store.values.join(", ")}]`;
+}
+
+function resolveValue(state, value) {
+    return String(value).replace(/<(?:vector|array)#\d+>/g, (ref) => expandRef(state, ref));
+}
+
+function snapshotVars(state) {
+    const locals = [];
+    const seen = new Set();
+    const scopes = state.localVars || [];
+    const top = state.callStack?.at(-1)?.functionName || "";
+    const usable = top.startsWith("__av_") ? scopes.slice(0, Math.max(0, scopes.length - 1)) : scopes;
+    for (const scope of usable) {
+        for (const item of scope.vars || []) {
+            if (!item?.name || item.name.startsWith("__av_") || seen.has(item.name)) continue;
+            seen.add(item.name);
+            locals.push({ name: item.name, value: resolveValue(state, item.value) });
+        }
+    }
+    const globals = [];
+    for (const item of state.globalVars || []) {
+        if (!item?.name || item.name.startsWith("__av_") || seen.has(item.name)) continue;
+        globals.push({ name: item.name, value: resolveValue(state, item.value) });
+    }
+    return { locals, globals };
+}
+
+function readStructures(state, kinds) {
+    const list = [];
+    for (const [name, kind] of kinds) {
+        const values = readNamedVector(state, name);
+        if (!values) continue;
+        list.push({ name, kind, values });
+    }
+    return list;
+}
+
 export function runLiveCode(source) {
-    const compiled = compile(source);
+    const prepared = prepareFluxaSource(source);
+    const compiled = compile(prepared.source);
+    const mapLine = (line) => {
+        const user = userLine(line, prepared.insertAt, prepared.offset);
+        return user > 0 ? user : 1;
+    };
     if (!compiled.ok) {
         const error = compiled.errors[0] || { line: 1, message: "这段代码没法编译" };
-        throw new LiveCodeError(translate(error.message), error.line || 1);
+        throw new LiveCodeError(translate(error.message), mapLine(error.line || 1));
     }
 
-    const session = new DebugSession(source);
+    const session = new DebugSession(prepared.source);
     const lines = source.split("\n");
     const ops = [];
     const seenVisits = [];
@@ -211,31 +492,43 @@ export function runLiveCode(source) {
     let astSteps = 0;
     let stale = 0;
     let lastKey = "";
+    let lastUserLine = 1;
     const kind = /\bvoid\s+visit\s*\(/.test(source) ? "graph" : "array";
+    const initialVars = snapshotVars(session.getState());
+
+    function finish(op, state) {
+        op.vars = snapshotVars(state);
+        op.structures = readStructures(state, prepared.kinds);
+        ops.push(op);
+    }
 
     while (astSteps < MAX_AST_STEPS) {
         const state = session.stepInto();
         astSteps += 1;
         if (state.status === "error") {
             const line = state.error?.line || state.currentLine || 1;
-            throw new LiveCodeError(translate(state.error?.summary || state.error?.message || "运行出错"), line);
+            throw new LiveCodeError(translate(state.error?.summary || state.error?.message || "运行出错"), mapLine(line));
         }
 
         const arr = readNamedVector(state, "arr");
         const visit = visitArgument(state);
-        const key = `${state.currentLine}|${arr ? arr.join(",") : ""}|${visit ?? ""}|${state.status}`;
+        const structures = readStructures(state, prepared.kinds);
+        const structKey = structures.map((item) => `${item.name}:${item.values.join(",")}`).join(";");
+        const user = activeUserLine(state, prepared);
+        if (user > 0) lastUserLine = user;
+        const key = `${user}|${arr ? arr.join(",") : ""}|${visit ?? ""}|${structKey}|${state.status}`;
         if (key === lastKey) {
             stale += 1;
             if (stale >= MAX_STALE_STEPS) {
-                throw new LiveCodeError("同一步停太久，多半是死循环，已经停下来。", state.currentLine || 1);
+                throw new LiveCodeError("同一步停太久，多半是死循环，已经停下来。", lastUserLine);
             }
         } else {
             stale = 0;
             lastKey = key;
-            const codeLine = Math.max(0, (state.currentLine || 1) - 1);
+            const codeLine = Math.max(0, lastUserLine - 1);
             if (visit != null && !seenVisits.includes(visit)) {
                 seenVisits.push(visit);
-                ops.push({
+                finish({
                     type: "VisitNode",
                     cur: visit,
                     next: -1,
@@ -243,7 +536,7 @@ export function runLiveCode(source) {
                     duration: 0.4,
                     value: 0,
                     role: "visit",
-                });
+                }, state);
             } else if (arr) {
                 finalArr = arr.slice();
                 const pair = swappedPair(previousArr, arr);
@@ -252,23 +545,23 @@ export function runLiveCode(source) {
                     .filter((index) => index >= 0);
                 if (pair) {
                     pendingSwap = null;
-                    ops.push({
+                    finish({
                         type: "Swap",
                         cur: pair[0],
                         next: pair[1],
                         codeLine,
                         duration: 0.42,
                         value: 0,
-                    });
+                    }, state);
                 } else if (pendingSwap && changed.length === 1 && changed[0] === pendingSwap.donor && arr[pendingSwap.donor] === pendingSwap.displaced) {
-                    ops.push({
+                    finish({
                         type: "Swap",
                         cur: pendingSwap.index,
                         next: pendingSwap.donor,
                         codeLine,
                         duration: 0.42,
                         value: 0,
-                    });
+                    }, state);
                     pendingSwap = null;
                 } else if (changed.length === 1) {
                     const index = changed[0];
@@ -277,59 +570,59 @@ export function runLiveCode(source) {
                         pendingSwap = { index, donor, displaced: previousArr[index] };
                     } else {
                         pendingSwap = null;
-                        ops.push({
+                        finish({
                             type: "Assign",
                             cur: index,
                             next: -1,
                             codeLine,
                             duration: 0.28,
                             value: arr[index],
-                        });
+                        }, state);
                     }
                 } else if (changed.length > 0) {
                     pendingSwap = null;
                     changed.forEach((index) => {
-                        ops.push({
+                        finish({
                             type: "Assign",
                             cur: index,
                             next: -1,
                             codeLine,
                             duration: 0.28,
                             value: arr[index],
-                        });
+                        }, state);
                     });
                 } else {
-                    const indices = indicesOnLine(lines, state.currentLine, state);
+                    const indices = indicesOnLine(lines, lastUserLine, state);
                     if (indices.length >= 2) {
-                        ops.push({
+                        finish({
                             type: "Compare",
                             cur: indices[0],
                             next: indices[1],
                             codeLine,
                             duration: 0.28,
                             value: 0,
-                        });
+                        }, state);
                     } else {
-                        ops.push({
+                        finish({
                             type: "Trace",
                             cur: indices[0] ?? -1,
                             next: -1,
                             codeLine,
                             duration: 0.14,
                             value: 0,
-                        });
+                        }, state);
                     }
                 }
                 previousArr = arr.slice();
             } else {
-                ops.push({
+                finish({
                     type: "Trace",
                     cur: -1,
                     next: -1,
                     codeLine,
                     duration: 0.14,
                     value: 0,
-                });
+                }, state);
             }
         }
 
@@ -337,7 +630,7 @@ export function runLiveCode(source) {
     }
 
     if (session.getState().status !== "done") {
-        throw new LiveCodeError("执行步数超过上限，多半是死循环，已经停下来。", session.getState().currentLine || 1);
+        throw new LiveCodeError("执行步数超过上限，多半是死循环，已经停下来。", lastUserLine);
     }
 
     const spec = graphSpecFromSource(source);
@@ -348,5 +641,6 @@ export function runLiveCode(source) {
         finalArr,
         graph: kind === "graph" ? layoutGraph(spec) : null,
         visits: seenVisits,
+        initialVars,
     };
 }
