@@ -55,6 +55,9 @@ const legendNode = document.querySelector("#legend");
 const codeList = document.querySelector("#code-list");
 const statsNode = document.querySelector("#stats");
 const progressNode = document.querySelector("#progress");
+const stepLabel = document.querySelector("#step-label");
+const stepRange = document.querySelector("#step-range");
+const playButton = document.querySelector(".transport button[data-action=play]");
 const canvas = document.querySelector("#board");
 const speedInput = document.querySelector("#speed");
 const speedLabel = document.querySelector("#speed-label");
@@ -1089,17 +1092,29 @@ function renderTransport() {
     const finished = state.prepared && state.cursor >= state.ops.length && state.ops.length > 0;
     const enabled = {
         backstep: state.prepared && state.cursor > 0 && !state.playing,
-        play: hasData && !state.playing,
-        pause: state.playing,
+        play: hasData,
         step: hasData && !state.playing && (!state.prepared || state.cursor < state.ops.length),
         reset: state.prepared && state.ops.length > 0,
     };
     for (const button of transportButtons) {
         button.disabled = !enabled[button.dataset.action];
     }
+    const playingNow = state.playing;
+    playButton.classList.toggle("is-playing", playingNow);
+    playButton.querySelector(".icon-play").classList.toggle("is-off", playingNow);
+    playButton.querySelector(".icon-pause").classList.toggle("is-off", !playingNow);
+    playButton.title = playingNow ? "暂停" : "播放";
+    playButton.setAttribute("aria-label", playingNow ? "暂停" : "播放");
     const current = state.cursor;
     const total = state.prepared ? state.ops.length : 0;
-    progressNode.textContent = finished ? `完成 ${current} / ${total}` : `${current} / ${total}`;
+    const stepText = `第 ${current} / ${total} 步`;
+    progressNode.textContent = stepText;
+    stepLabel.textContent = stepText;
+    if (document.activeElement !== stepRange) {
+        stepRange.max = String(Math.max(total, 1));
+        stepRange.value = String(Math.min(current, total));
+        stepRange.disabled = total === 0;
+    }
     if (state.liveError && state.algo.id === "live") {
         statusNode.textContent = formatLiveError(state.liveError);
     } else if (!state.prepared || state.cursor === 0) {
@@ -1392,13 +1407,26 @@ function frame(now) {
 for (const button of transportButtons) {
     button.addEventListener("click", () => {
         const action = button.dataset.action;
-        if (action === "play") play();
-        if (action === "pause") pause();
+        if (action === "play") {
+            if (state.playing) pause();
+            else play();
+        }
         if (action === "step") step();
         if (action === "backstep") back();
         if (action === "reset") reset();
     });
 }
+
+function seekTo(cursor) {
+    if (state.playing) pause();
+    if (!state.prepared && !prepare()) return;
+    const target = Math.max(0, Math.min(state.ops.length, cursor));
+    replayTo(target);
+}
+
+stepRange.addEventListener("input", () => {
+    seekTo(Number(stepRange.value));
+});
 
 speedInput.addEventListener("input", () => {
     state.speed = Number(speedInput.value);
