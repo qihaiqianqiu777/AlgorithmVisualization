@@ -112,10 +112,10 @@ const graphLegend = [
 ];
 
 const sortLegend = [
-    { swatch: "#2f80ed", label: "未确定" },
-    { swatch: "#f1c40f", label: "正在比较" },
-    { swatch: "#e53935", label: "正在交换" },
-    { swatch: "#1f9d55", label: "已经就位" },
+    { swatch: "#2f80ed", label: "数组元素" },
+    { swatch: "#f1c40f", label: "当前关注" },
+    { swatch: "#e53935", label: "正在变化" },
+    { swatch: "#1f9d55", label: "已经确定" },
 ];
 
 export const CATALOG = [
@@ -244,7 +244,7 @@ export const CATALOG = [
         code: SELECTION_CODE,
         run: runSelection,
         legend: sortLegend,
-        hint: "黄色是正在比较，红色是即将交换，绿色是已经放到最终位置。",
+        hint: "黄色是当前关注的项，红色是正在变化的项，绿色是已经确定的项。",
     },
     {
         id: "insertion",
@@ -256,13 +256,8 @@ export const CATALOG = [
         family: "sort",
         code: INSERTION_CODE,
         run: runInsertion,
-        legend: [
-            { swatch: "#2f80ed", label: "未确定" },
-            { swatch: "#f1c40f", label: "正在比较" },
-            { swatch: "#3d74d6", label: "正在后移" },
-            { swatch: "#1f9d55", label: "已经就位" },
-        ],
-        hint: "蓝色闪动表示把较大的数向右挪，给当前这项腾位置。",
+        legend: sortLegend,
+        hint: "黄色是当前关注的项，红色是正在变化的项，绿色是已经确定的项。",
     },
     {
         id: "binary",
@@ -275,10 +270,10 @@ export const CATALOG = [
         code: BINARY_CODE,
         run: (values, target) => runBinary(values, target),
         legend: [
-            { swatch: "#2f80ed", label: "当前区间" },
-            { swatch: "#f1c40f", label: "中点" },
-            { swatch: "#1f9d55", label: "找到了" },
-            { swatch: "#c5ced6", label: "已经排除" },
+            { swatch: "#2f80ed", label: "数组元素" },
+            { swatch: "#f1c40f", label: "当前关注" },
+            { swatch: "#1f9d55", label: "已经确定" },
+            { swatch: "#c5ced6", label: "范围外" },
         ],
         hint: "点数组区域或「随机数据」会重新生成有序数组和目标。目标可以改成数组里没有的数。",
     },
@@ -293,9 +288,9 @@ export const CATALOG = [
         code: WINDOW_CODE,
         run: (values, windowSize) => runWindow(values, windowSize),
         legend: [
-            { swatch: "#2f80ed", label: "窗口外" },
-            { swatch: "#e39b32", label: "当前窗口" },
-            { swatch: "#1f9d55", label: "和最大的窗口" },
+            { swatch: "#2f80ed", label: "数组元素" },
+            { swatch: "#e39b32", label: "当前关注" },
+            { swatch: "#1f9d55", label: "已经确定" },
         ],
         hint: "窗口长度可以选 3、4 或 5。动画会先加进新的一项，再丢掉左边离开窗口的一项。",
     },

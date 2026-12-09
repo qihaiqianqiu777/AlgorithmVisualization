@@ -322,7 +322,7 @@ export function drawArray(ctx, width, height, visual, time) {
         ctx.fillStyle = "#bbbbbb";
         ctx.font = "16px WenQuanYi Micro Hei, PingFang SC, sans-serif";
         ctx.textAlign = "center";
-        ctx.fillText("先生成一组数据", width / 2, height / 2);
+        ctx.fillText(visual?.note || "先生成一组数据", width / 2, height / 2);
         return;
     }
 
@@ -394,6 +394,45 @@ export function drawArray(ctx, width, height, visual, time) {
     });
 }
 
+export function drawTable(ctx, width, height, table) {
+    const rows = table?.rows || [];
+    if (!rows.length) {
+        ctx.fillStyle = "#bbbbbb";
+        ctx.font = "16px WenQuanYi Micro Hei, PingFang SC, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(table?.name ? `${table.name} 还没有写入` : "还没有二维表", width / 2, height / 2);
+        return;
+    }
+    const cols = Math.max(...rows.map((row) => row.length), 1);
+    const label = 28;
+    const gap = 4;
+    const cellW = Math.max(22, Math.min(64, (width - label - 16 - gap * cols) / cols));
+    const cellH = Math.max(22, Math.min(48, (height - label - 16 - gap * rows.length) / rows.length));
+    const focus = new Set((table.focus || []).map(([row, column]) => `${row},${column}`));
+    ctx.font = "12px WenQuanYi Micro Hei, PingFang SC, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#9cdcfe";
+    for (let column = 0; column < cols; column += 1) {
+        ctx.fillText(String(column), label + column * (cellW + gap) + cellW / 2, 16);
+    }
+    rows.forEach((row, rowIndex) => {
+        const y = label + rowIndex * (cellH + gap);
+        ctx.fillStyle = "#9cdcfe";
+        ctx.fillText(String(rowIndex), 14, y + cellH / 2);
+        for (let column = 0; column < cols; column += 1) {
+            const x = label + column * (cellW + gap);
+            const hot = focus.has(`${rowIndex},${column}`);
+            ctx.fillStyle = hot ? "#f1c40f" : "#2f80ed";
+            roundRect(ctx, x, y, cellW, cellH, 4);
+            ctx.fill();
+            const value = row[column];
+            ctx.fillStyle = hot ? "#1c2834" : "#ffffff";
+            ctx.fillText(value == null || Number.isNaN(value) ? "" : String(value), x + cellW / 2, y + cellH / 2);
+        }
+    });
+}
+
 export function drawStructures(ctx, width, height, structures) {
     if (!structures?.length || height < 8) return;
     const rowHeight = height / structures.length;
@@ -438,6 +477,6 @@ export function drawStructures(ctx, width, height, structures) {
         ctx.fillStyle = "#bbbbbb";
         ctx.font = "12px WenQuanYi Micro Hei, PingFang SC, sans-serif";
         ctx.textAlign = "left";
-        ctx.fillText(tail, endX, top + rowHeight / 2);
+        if (tail) ctx.fillText(tail, endX, top + rowHeight / 2);
     });
 }

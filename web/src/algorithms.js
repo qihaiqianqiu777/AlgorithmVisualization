@@ -780,6 +780,7 @@ export function applyArrayStep(visual, step) {
         return;
     }
     settleArraySwap(visual);
+    if (step.bars && step.type !== "Swap") visual.display = step.bars.slice();
     visual.highlights = [];
     visual.mode = "none";
     visual.focus = step.cur;

@@ -101,7 +101,7 @@ int main() {
 `;
     assert.throws(
         () => runLiveCode(source),
-        (error) => error instanceof LiveCodeError && error.line === 5,
+        (error) => error instanceof LiveCodeError && error.line === 4,
     );
 });
 
@@ -147,6 +147,97 @@ test("vector<int> 不看变量名，arr1 也会画成柱子", () => {
     const result = runLiveCode(source);
     assert.equal(result.drawName, "arr1");
     assert.deepEqual(sorted(result.values, result.ops), [1, 2, 3, 4, 5, 8]);
+});
+
+test("一维动态规划用 best 这个名字，结果仍是最少硬币数", () => {
+    const source = `#include <bits/stdc++.h>
+using namespace std;
+int main() {
+    vector<int> best(6);
+    vector<int> coins = {1, 3, 4};
+    for (int amount = 1; amount <= 5; ++amount) {
+        best[amount] = 100;
+        for (int coin : coins) {
+            if (amount >= coin && best[amount - coin] + 1 < best[amount]) {
+                best[amount] = best[amount - coin] + 1;
+            }
+        }
+    }
+    return 0;
+}`;
+    const result = runLiveCode(source);
+    assert.equal(result.kind, "array");
+    assert.equal(result.drawName, "best");
+    const visual = createArrayVisual([]);
+    for (const step of result.ops) applyArrayStep(visual, step);
+    settleArraySwap(visual);
+    assert.deepEqual(visual.display, [0, 1, 2, 1, 1, 2]);
+    assert.ok(result.ops.some((step) => step.structures.some((item) => item.name === "coins")));
+});
+
+test("二维动态规划表能算出格子，并标出正在读写的位置", () => {
+    const source = `#include <bits/stdc++.h>
+using namespace std;
+int main() {
+    vector<vector<int>> dp(4);
+    for (int i = 0; i < 4; ++i) dp[i] = vector<int>(5);
+    for (int i = 0; i < 4; ++i) dp[i][0] = 1;
+    for (int j = 0; j < 5; ++j) dp[0][j] = 1;
+    for (int i = 1; i < 4; ++i) {
+        for (int j = 1; j < 5; ++j) {
+            dp[i][j] = dp[i - 1][j] + dp[i][j - 1];
+        }
+    }
+    return 0;
+}`;
+    const result = runLiveCode(source);
+    assert.equal(result.kind, "table");
+    const table = [...result.ops].reverse().find((step) => step.table);
+    assert.deepEqual(table.table.rows, [
+        [1, 1, 1, 1, 1],
+        [1, 2, 3, 4, 5],
+        [1, 3, 6, 10, 15],
+        [1, 4, 10, 20, 35],
+    ]);
+    assert.ok(result.ops.some((step) => step.table?.focus?.length));
+});
+
+test("queue 和 stack 认的是类型，不认变量名", () => {
+    const queueSource = `#include <bits/stdc++.h>
+using namespace std;
+int main() {
+    queue<int> todo;
+    todo.push(4);
+    todo.push(7);
+    int x = todo.front();
+    todo.pop();
+    return x;
+}`;
+    const stackSource = `#include <bits/stdc++.h>
+using namespace std;
+int main() {
+    stack<int> path;
+    path.push(2);
+    path.push(9);
+    int top = path.top();
+    path.pop();
+    return top;
+}`;
+    assert.ok(runLiveCode(queueSource).ops.some((step) => step.structures.some((item) => item.kind === "queue" && item.name === "todo" && item.values.join() === "4,7")));
+    assert.ok(runLiveCode(stackSource).ops.some((step) => step.structures.some((item) => item.kind === "stack" && item.name === "path" && item.values.join() === "2,9")));
+});
+
+test("缺分号的波浪线落到少写分号的那一行", () => {
+    const source = `#include <bits/stdc++.h>
+using namespace std;
+int main() {
+    vector<int> arr1 = {5, 1, 4, 2, 8, 3}
+    return 0;
+}`;
+    assert.throws(
+        () => runLiveCode(source),
+        (error) => error instanceof LiveCodeError && error.line === 4,
+    );
 });
 
 test("多个 vector<int> 都会被认出来", () => {

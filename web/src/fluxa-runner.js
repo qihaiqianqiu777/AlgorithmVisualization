@@ -199,6 +199,52 @@ function varsOf(state) {
     ];
 }
 
+function readIndex(expr, state) {
+    const text = String(expr || "").trim();
+    if (/^-?\d+$/.test(text)) return Number(text);
+    const valueOf = (token) => {
+        if (/^-?\d+$/.test(token)) return Number(token);
+        const variable = varsOf(state).find((item) => item.name === token && item.kind === "int");
+        return variable ? Number(variable.value) : null;
+    };
+    if (/^[A-Za-z_]\w*$/.test(text)) return valueOf(text);
+    const binary = text.match(/^([A-Za-z_]\w*)\s*([+-])\s*([A-Za-z_]\w*|\d+)$/);
+    if (!binary) return null;
+    const left = valueOf(binary[1]);
+    const right = valueOf(binary[3]);
+    if (left == null || right == null) return null;
+    return binary[2] === "+" ? left + right : left - right;
+}
+
+function readMatrix(state, name) {
+    const variable = varsOf(state).find((item) => item.name === name && item.kind === "vector");
+    if (!variable) return null;
+    const match = /#(\d+)/.exec(variable.value);
+    if (!match) return null;
+    const outer = state.arrays.find((item) => item.ref === Number(match[1]));
+    if (!outer || !String(outer.elementType).includes("vector")) return null;
+    return outer.values.map((value) => {
+        const innerMatch = /#(\d+)/.exec(String(value));
+        if (!innerMatch) return [];
+        const inner = state.arrays.find((item) => item.ref === Number(innerMatch[1]));
+        if (!inner) return [];
+        return inner.values.map((cell) => Number(cell));
+    });
+}
+
+function matrixFocus(sourceLines, line, state, name) {
+    const text = sourceLines[line - 1] || "";
+    const pattern = new RegExp(`\\b${name}\\s*\\[\\s*([^\\]]+)\\]\\s*\\[\\s*([^\\]]+)\\]`, "g");
+    const cells = [];
+    for (const match of text.matchAll(pattern)) {
+        const row = readIndex(match[1], state);
+        const column = readIndex(match[2], state);
+        if (row == null || column == null) continue;
+        cells.push([row, column]);
+    }
+    return cells;
+}
+
 function readNamedVector(state, name) {
     const variable = varsOf(state).find((item) => item.name === name && (item.kind === "vector" || item.kind === "array"));
     if (!variable) return null;
@@ -236,6 +282,27 @@ export function drawSpecFromSource(source) {
     const requested = explicit && names.includes(explicit[1]) ? explicit[1] : "";
     const name = requested || indexed.find((item) => item.hits > 0)?.name || names[0] || "";
     return { name, names, values: name ? readInitializer(text, name) : [] };
+}
+
+export function matrixNamesFromSource(source) {
+    const text = String(source || "");
+    const names = [];
+    for (const match of text.matchAll(/vector\s*<\s*vector\s*<\s*int\s*>\s*>\s+([A-Za-z_]\w*)/g)) {
+        if (new RegExp(`\\b${match[1]}\\s*\\[[^\\]]+\\]\\s*\\[`).test(text)) names.push(match[1]);
+    }
+    return [...new Set(names)];
+}
+
+export function adjustMissingSemicolon(source, line, column, message) {
+    if (!/expected ';'|应该有分号/.test(message || "")) return { line, column };
+    const lines = String(source || "").split("\n");
+    const current = lines[line - 1] || "";
+    const before = current.slice(0, Math.max(0, (column || 1) - 1));
+    if (before.trim()) return { line, column };
+    let previous = line - 1;
+    while (previous > 0 && !(lines[previous - 1] || "").trim()) previous -= 1;
+    if (previous < 1) return { line, column };
+    return { line: previous, column: 1 };
 }
 
 function readInitializer(source, name) {
@@ -503,12 +570,15 @@ export function runLiveCode(source) {
     };
     if (!compiled.ok) {
         const error = compiled.errors[0] || { line: 1, message: "这段代码没法编译" };
-        throw new LiveCodeError(translate(error.message), mapLine(error.line || 1), error.col || 1);
+        const adjusted = adjustMissingSemicolon(source, mapLine(error.line || 1), error.col || 1, error.message);
+        throw new LiveCodeError(translate(error.message), adjusted.line, adjusted.column);
     }
 
     const session = new DebugSession(prepared.source);
     const lines = source.split("\n");
     const draw = drawSpecFromSource(source);
+    const tableNames = matrixNamesFromSource(source);
+    const tableName = tableNames[0] || "";
     const initialValues = draw.values.slice();
     const ops = [];
     const seenVisits = [];
@@ -519,10 +589,11 @@ export function runLiveCode(source) {
     let stale = 0;
     let lastKey = "";
     let lastUserLine = 1;
-    const kind = /\bvoid\s+visit\s*\(/.test(source) ? "graph" : "array";
+    const graphSource = /\bvoid\s+visit\s*\(/.test(source) || /\baddEdge\s*\(/.test(source);
+    const kind = tableName ? "table" : graphSource ? "graph" : "array";
     const initialVars = snapshotVars(session.getState());
 
-    function finish(op, state) {
+    function finish(op, state, arr) {
         op.vars = snapshotVars(state);
         const structures = readStructures(state, prepared.kinds);
         for (const name of draw.names) {
@@ -531,6 +602,17 @@ export function runLiveCode(source) {
             if (values) structures.push({ name, kind: "vector", values });
         }
         op.structures = structures;
+        if (arr) op.bars = arr.slice();
+        if (tableName) {
+            const rows = readMatrix(state, tableName);
+            if (rows) {
+                op.table = {
+                    name: tableName,
+                    rows,
+                    focus: matrixFocus(lines, lastUserLine, state, tableName),
+                };
+            }
+        }
         ops.push(op);
     }
 
@@ -572,10 +654,11 @@ export function runLiveCode(source) {
                     duration: 0.4,
                     value: 0,
                     role: "visit",
-                }, state);
+                }, state, arr);
             } else if (arr) {
                 finalArr = arr.slice();
-                const pair = swappedPair(previousArr, arr);
+                const swapping = /\bswap\s*\(/.test(lines[lastUserLine - 1] || "");
+                const pair = swapping ? swappedPair(previousArr, arr) : null;
                 const changed = previousArr
                     .map((value, index) => (value === arr[index] ? -1 : index))
                     .filter((index) => index >= 0);
@@ -588,7 +671,7 @@ export function runLiveCode(source) {
                         codeLine,
                         duration: 0.42,
                         value: 0,
-                    }, state);
+                    }, state, arr);
                 } else if (pendingSwap && changed.length === 1 && changed[0] === pendingSwap.donor && arr[pendingSwap.donor] === pendingSwap.displaced) {
                     finish({
                         type: "Swap",
@@ -597,11 +680,13 @@ export function runLiveCode(source) {
                         codeLine,
                         duration: 0.42,
                         value: 0,
-                    }, state);
+                    }, state, arr);
                     pendingSwap = null;
                 } else if (changed.length === 1) {
                     const index = changed[0];
-                    const donor = previousArr.findIndex((value, cursor) => cursor !== index && value === arr[index]);
+                    const donor = swapping
+                        ? previousArr.findIndex((value, cursor) => cursor !== index && value === arr[index])
+                        : -1;
                     if (donor >= 0) {
                         pendingSwap = { index, donor, displaced: previousArr[index] };
                     } else {
@@ -613,7 +698,7 @@ export function runLiveCode(source) {
                             codeLine,
                             duration: 0.28,
                             value: arr[index],
-                        }, state);
+                        }, state, arr);
                     }
                 } else if (changed.length > 0) {
                     pendingSwap = null;
@@ -625,7 +710,7 @@ export function runLiveCode(source) {
                             codeLine,
                             duration: 0.28,
                             value: arr[index],
-                        }, state);
+                        }, state, arr);
                     });
                 } else {
                     const indices = indicesOnLine(lines, lastUserLine, state, draw.name);
@@ -637,7 +722,7 @@ export function runLiveCode(source) {
                             codeLine,
                             duration: 0.28,
                             value: 0,
-                        }, state);
+                        }, state, arr);
                     } else {
                         finish({
                             type: "Trace",
@@ -646,7 +731,7 @@ export function runLiveCode(source) {
                             codeLine,
                             duration: 0.14,
                             value: 0,
-                        }, state);
+                        }, state, arr);
                     }
                 }
                 previousArr = arr.slice();
@@ -658,7 +743,7 @@ export function runLiveCode(source) {
                     codeLine,
                     duration: 0.14,
                     value: 0,
-                }, state);
+                }, state, arr);
             }
         }
 
@@ -670,9 +755,10 @@ export function runLiveCode(source) {
     }
 
     const spec = graphSpecFromSource(source);
+    const resolvedKind = kind === "table" ? "table" : kind === "graph" && spec.count > 0 ? "graph" : "array";
     return {
         ops,
-        kind: kind === "graph" && spec.count > 0 ? "graph" : "array",
+        kind: resolvedKind,
         values: initialValues.length ? initialValues : finalArr,
         drawName: draw.name,
         drawNames: draw.names,

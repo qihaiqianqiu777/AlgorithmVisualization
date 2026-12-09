@@ -9,7 +9,7 @@ import {
 } from "./algorithms.js";
 import { CATALOG, GROUPS, LIVE_ALGO, findAlgo } from "./catalog.js";
 import { liveLegend, presentCode } from "./cpp-view.js";
-import { drawArray, drawGraph, drawStructures, hitEdge, hitNode, prepareCanvas } from "./draw.js";
+import { drawArray, drawGraph, drawStructures, drawTable, hitEdge, hitNode, prepareCanvas } from "./draw.js";
 import {
     createGroup,
     createUserFile,
@@ -85,7 +85,7 @@ const state = {
     ops: [],
     cursor: 0,
     playing: false,
-    speed: 1,
+    speed: 0.5,
     wait: 0,
     visual: null,
     prepared: false,
@@ -741,6 +741,7 @@ function renderLegend() {
             graph: state.liveKind === "graph",
             structures: currentStructures(),
             drawName: state.drawName,
+            table: state.liveKind === "table" ? currentTable() : null,
         })
         : state.algo.legend;
     for (const item of items) {
@@ -1114,7 +1115,10 @@ function renderTransport() {
     captionNode.textContent = state.message && state.cursor === 0 ? state.algo.hint : (step ? describeOp(state.algo.id, step) : state.algo.hint);
     renderCode(step && step.codeLine >= 0 ? step.codeLine : -1);
     renderStats();
-    if (state.algo?.id === "live") renderVars();
+    if (state.algo?.id === "live") {
+        renderVars();
+        renderLegend();
+    }
 }
 
 function route() {
@@ -1352,10 +1356,14 @@ function frame(now) {
     }
     const view = prepareCanvas(canvas);
     const structures = currentStructures();
-    const share = showingGraph() || state.array?.values?.length;
+    const table = state.liveKind === "table" ? currentTable() : null;
+    const barCount = state.visual?.display?.length || state.array?.values?.length || 0;
+    const share = showingGraph() || Boolean(table) || barCount;
     const band = share && structures.length ? Math.min(view.height * 0.36, 24 + structures.length * 52) : 0;
     const mainHeight = Math.max(40, view.height - band);
-    if (showingGraph() && state.graph) {
+    if (state.liveKind === "table") {
+        drawTable(view.ctx, view.width, mainHeight, table || { name: state.drawName, rows: [] });
+    } else if (showingGraph() && state.graph) {
         drawGraph(view.ctx, view.width, mainHeight, {
             model: state.graph,
             visual: state.visual,
@@ -1366,7 +1374,7 @@ function frame(now) {
             weighted: Boolean(state.algo.weighted) && state.algo.id !== "live",
             showDistance: state.algo.id === "dijkstra",
         }, now);
-    } else if (state.array?.values?.length) {
+    } else if (barCount) {
         drawArray(view.ctx, view.width, mainHeight, state.visual, now);
     } else if (!structures.length) {
         drawArray(view.ctx, view.width, view.height, state.visual, now);
@@ -1572,6 +1580,11 @@ function currentStructures() {
     return state.ops[state.cursor - 1]?.structures || [];
 }
 
+function currentTable() {
+    if (state.algo?.id !== "live" || !state.prepared || state.cursor <= 0) return null;
+    return state.ops[state.cursor - 1]?.table || null;
+}
+
 function renderVars() {
     if (state.algo?.id !== "live") {
         varPanel.hidden = true;
@@ -1632,22 +1645,28 @@ function positionEditorHighlight(line) {
 function compileLive(autoplay) {
     const source = state.monaco ? state.monaco.getValue() : BUBBLE_SOURCE;
     const previousKind = state.liveKind;
+    const previousCursor = state.prepared ? state.cursor : 0;
     try {
         const result = runLiveCode(source);
         state.liveError = null;
         state.liveKind = result.kind;
-        state.message = result.ops.length ? `已根据代码生成 ${result.ops.length} 步。` : "这段代码没有产生可以播放的步骤。";
+        state.message = result.ops.length ? `已根据代码生成 ${result.ops.length} 步。点播放再看动画。` : "这段代码没有产生可以播放的步骤。";
         state.ops = result.ops;
         state.cursor = 0;
         state.prepared = true;
         state.wait = 0;
         state.playing = Boolean(autoplay && result.ops.length);
+        state.breakArmed = 0;
         state.liveVars = result.initialVars || { locals: [], globals: [] };
         state.drawName = result.drawName || "";
         if ((result.drawNames || []).length > 1 && result.drawName) {
             state.message = `柱子画的是 vector<int> ${result.drawName}，其余 vector<int> 画在下面。`;
         }
-        if (result.kind === "graph" && result.graph) {
+        if (result.kind === "table") {
+            state.graph = null;
+            state.array = null;
+            state.visual = { display: [], note: "" };
+        } else if (result.kind === "graph" && result.graph) {
             state.graph = applyLivePositions(result.graph);
             saveLivePositions();
             state.array = null;
@@ -1656,7 +1675,10 @@ function compileLive(autoplay) {
             state.graph = null;
             state.array = { values: result.values, count: result.values.length, target: 0, windowSize: 4 };
             state.visual = createArrayVisual(result.values);
+            if (!result.values.length && result.drawName) state.visual.note = `${result.drawName} 还没有写入`;
         }
+        const kept = !autoplay && previousCursor > 0 && previousCursor <= result.ops.length ? previousCursor : 0;
+        if (kept > 0) replayTo(kept);
     } catch (error) {
         state.playing = false;
         state.wait = 0;
@@ -1678,7 +1700,7 @@ function loadLiveExample(source) {
     state.livePositions = null;
     state.monaco?.setValue(source);
     persistEditor();
-    compileLive(true);
+    compileLive(false);
     renderTools();
     renderOptions();
     renderLegend();
@@ -1692,7 +1714,7 @@ async function ensureMonaco(initial) {
         updateSource(files, state.userFileId || "live", value);
         try { saveFileStore(files, localStorage); } catch { /* 这一次写不进本地存储。 */ }
         clearTimeout(state.liveTimer);
-        state.liveTimer = setTimeout(() => compileLive(true), 450);
+        state.liveTimer = setTimeout(() => compileLive(false), 450);
     }, (lines) => rememberBreakpoints(lines));
     return state.monaco;
 }
@@ -1704,7 +1726,7 @@ async function openLive() {
     state.livePositions = null;
     if (state.monaco.getValue() !== source) state.monaco.setValue(source);
     restoreBreakpoints();
-    compileLive(true);
+    compileLive(false);
     document.title = `${currentFileName()} · 算法可视化`;
     renderStageChrome();
     state.chromeDirty = true;

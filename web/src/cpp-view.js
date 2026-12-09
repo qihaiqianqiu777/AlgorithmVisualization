@@ -244,7 +244,7 @@ export function presentCode(id) {
     return PROGRAMS[id] || null;
 }
 
-export function liveLegend({ graph, structures, drawName }) {
+export function liveLegend({ graph, structures, drawName, table }) {
     const items = [];
     if (graph) {
         items.push(
@@ -254,7 +254,12 @@ export function liveLegend({ graph, structures, drawName }) {
             { swatch: "#3dd68c", label: "选中的边", line: true },
         );
     }
-    if (!graph || drawName) {
+    if (table) {
+        items.push(
+            { swatch: "#2f80ed", label: table.name ? `vector<vector<int>> ${table.name}` : "二维表" },
+            { swatch: "#f1c40f", label: "当前格" },
+        );
+    } else if (drawName) {
         items.push(
             { swatch: "#2f80ed", label: drawName ? `vector<int> ${drawName}` : "vector<int>" },
             { swatch: "#f1c40f", label: "当前关注" },
