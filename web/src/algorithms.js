@@ -1,6 +1,6 @@
 /**
  * 算法步骤与桌面版 src/algorithms 对齐。
- * 伪代码高亮按“这一步真正对应的那一行”来标。
+ * 代码高亮按“这一步真正对应的那一行”来标。
  * 桌面版排序和二分查找有几处行号传错了位置，这里改到正确的行。
  */
 
@@ -10,7 +10,7 @@ export const BFS_CODE = [
     "while (!queue.empty()) {",
     "    current = queue.front(); queue.pop();",
     "    visit(current);",
-    "    for (neighbor : adj[current]) {",
+    "    for (int neighbor : adj[current]) {",
     "        if (!visited.contains(neighbor)) {",
     "            visited.insert(neighbor);",
     "            queue.push(neighbor);",
@@ -28,7 +28,7 @@ export const DFS_CODE = [
     "    }",
     "    visited.insert(current);",
     "    visit(current);",
-    "    for (neighbor : adj[current]) {",
+    "    for (int neighbor : adj[current]) {",
     "        if (!visited.contains(neighbor)) {",
     "            stack.push(neighbor);",
     "        }",
@@ -180,7 +180,7 @@ export const WINDOW_CODE = [
     "        bestStart = start;",
     "    }",
     "}",
-    "return best window [bestStart, bestStart + k - 1];",
+    "return bestStart;",
 ];
 
 function op(type, cur = -1, next = -1, codeLine = -1, duration = 0.4, extra = {}) {

@@ -20,7 +20,7 @@ export const BUILTIN_GROUPS = [
 ];
 
 export function emptyStore() {
-    return { live: null, files: [], groups: [], placement: {} };
+    return { live: null, files: [], groups: [], placement: {}, breakpoints: {} };
 }
 
 export function isBuiltinFileId(id) {
@@ -49,6 +49,12 @@ export function normalizeStore(data) {
     if (data.placement && typeof data.placement === "object") {
         for (const [id, groupId] of Object.entries(data.placement)) {
             if (typeof groupId === "string" && isKnownGroup(store, groupId)) store.placement[id] = groupId;
+        }
+    }
+    if (data.breakpoints && typeof data.breakpoints === "object") {
+        for (const [id, lines] of Object.entries(data.breakpoints)) {
+            const list = breakpointList(lines);
+            if (list.length) store.breakpoints[id] = list;
         }
     }
     return store;
@@ -87,6 +93,7 @@ export function saveFileStore(store, storage) {
         files: store.files.map((file) => ({ id: file.id, name: file.name, source: file.source })),
         groups: store.groups.map((group) => ({ id: group.id, title: group.title })),
         placement: { ...store.placement },
+        breakpoints: store.breakpoints || {},
     }));
 }
 
@@ -108,7 +115,7 @@ export function renameUserFile(store, id, rawName) {
     if (isBuiltinFileId(id)) return { ok: false, reason: "内置文件不能改名。" };
     const file = store.files.find((item) => item.id === id);
     if (!file) return { ok: false, reason: "找不到这个文件。" };
-    let name = String(rawName || "").trim().replace(/[^\w.\-]/g, "");
+    let name = String(rawName || "").trim().replace(/[^\w.\-\u4e00-\u9fff]/g, "");
     if (!name) return { ok: false, reason: "文件名不能是空的。" };
     if (!name.endsWith(".cpp")) name += ".cpp";
     if (RESERVED.has(name)) return { ok: false, reason: "这个名字留给内置文件。" };
@@ -125,6 +132,7 @@ export function deleteUserFile(store, id) {
     if (next.length === store.files.length) return { ok: false, reason: "找不到这个文件。" };
     store.files = next;
     delete store.placement[id];
+    delete store.breakpoints[id];
     return { ok: true };
 }
 
@@ -188,6 +196,40 @@ export function updateSource(store, id, source) {
     if (!file) return false;
     file.source = source;
     return true;
+}
+
+export function parseAlgvizHeader(source) {
+    const meta = {};
+    const pattern = /^\s*\/\/\s*@algviz\s+(name|group|draw)\s*:\s*(.+?)\s*$/gm;
+    for (const match of String(source || "").matchAll(pattern)) {
+        meta[match[1]] = match[2].trim();
+    }
+    return meta;
+}
+
+export function importSource(store, source, fallbackName = "") {
+    const meta = parseAlgvizHeader(source);
+    const file = createUserFile(store, source);
+    const preferred = meta.name || fallbackName;
+    if (preferred) renameUserFile(store, file.id, preferred);
+    let groupId = "";
+    if (meta.group) {
+        const builtin = BUILTIN_GROUPS.find((group) => group.title === meta.group);
+        const custom = store.groups.find((group) => group.title === meta.group);
+        if (builtin) groupId = builtin.id;
+        else if (custom) groupId = custom.id;
+        else {
+            const created = createGroup(store, meta.group);
+            if (created.ok) groupId = created.group.id;
+        }
+        if (groupId) moveFile(store, file.id, groupId);
+    }
+    return { file, meta, groupId };
+}
+
+function breakpointList(value) {
+    if (!Array.isArray(value)) return [];
+    return [...new Set(value.map((line) => Number(line)).filter((line) => Number.isInteger(line) && line > 0))].sort((left, right) => left - right);
 }
 
 export function downloadFileName(name) {

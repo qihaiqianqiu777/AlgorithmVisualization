@@ -156,7 +156,7 @@ body.is-file-drag .top-drop { display: block; min-height: 28px; }
     pointer-events: none;
 }
 body.is-file-drag, body.is-splitting { user-select: none; }
-.sidebar-actions { display: flex; gap: 4px; }
+.sidebar-actions { display: flex; flex-wrap: wrap; gap: 4px; }
 .sidebar-actions .sidebar-action { flex: 1; margin-right: 0; }
 .move-menu {
     display: flex;
@@ -609,6 +609,15 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 }
 
 .execution-line { background: rgba(255, 214, 102, 0.16); }
+
+.breakpoint-glyph {
+    background: #e51400;
+    border-radius: 50%;
+    width: 9px !important;
+    height: 9px !important;
+    margin-left: 4px;
+    margin-top: 5px;
+}
 
 .editor-error {
     margin: 0 10px 8px;

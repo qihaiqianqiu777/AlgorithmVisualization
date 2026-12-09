@@ -165,10 +165,11 @@ const CONTAINER_PRELUDE = [
 ].join("\n");
 
 export class LiveCodeError extends Error {
-    constructor(message, line = 1) {
+    constructor(message, line = 1, column = 1) {
         super(message);
         this.name = "LiveCodeError";
         this.line = line;
+        this.column = column;
     }
 }
 
@@ -216,10 +217,41 @@ function visitArgument(state) {
     return Number.isFinite(value) ? value : null;
 }
 
-function indicesOnLine(sourceLines, line, state) {
+export function drawSpecFromSource(source) {
+    const text = String(source || "");
+    const explicit = text.match(/@algviz\s+draw:\s*([A-Za-z_]\w*)/);
+    const names = [];
+    const seen = new Set();
+    for (const match of text.matchAll(/vector\s*<\s*int\s*>\s+([A-Za-z_]\w*)/g)) {
+        if (seen.has(match[1])) continue;
+        seen.add(match[1]);
+        names.push(match[1]);
+    }
+    const indexed = names
+        .map((name) => ({
+            name,
+            hits: (text.match(new RegExp(`\\b${name}\\s*\\[`, "g")) || []).length,
+        }))
+        .sort((left, right) => right.hits - left.hits);
+    const requested = explicit && names.includes(explicit[1]) ? explicit[1] : "";
+    const name = requested || indexed.find((item) => item.hits > 0)?.name || names[0] || "";
+    return { name, names, values: name ? readInitializer(text, name) : [] };
+}
+
+function readInitializer(source, name) {
+    const match = source.match(new RegExp(`\\b${name}\\s*(?:=\\s*)?\\{([^}]*)\\}`));
+    if (!match) return [];
+    const parts = match[1].split(",").map((item) => item.trim()).filter(Boolean);
+    if (parts.some((item) => !/^-?\d+$/.test(item))) return [];
+    return parts.map((item) => Number(item));
+}
+
+function indicesOnLine(sourceLines, line, state, name) {
     const text = sourceLines[line - 1] || "";
+    if (!name) return [];
     const found = [];
-    for (const match of text.matchAll(/arr\s*\[\s*([A-Za-z_]\w*|\d+)\s*\]/g)) {
+    const pattern = new RegExp(`\\b${name}\\s*\\[\\s*([A-Za-z_]\\w*|\\d+)\\s*\\]`, "g");
+    for (const match of text.matchAll(pattern)) {
         if (/^\d+$/.test(match[1])) {
             found.push(Number(match[1]));
             continue;
@@ -419,14 +451,6 @@ export function layoutGraph(spec) {
     };
 }
 
-function initialArray(source) {
-    const match = source.match(/arr\s*(?:=\s*)?\{([^}]*)\}/);
-    if (!match) return [];
-    const parts = match[1].split(",").map((item) => item.trim());
-    if (parts.some((item) => !/^-?\d+$/.test(item))) return [];
-    return parts.map((item) => Number(item));
-}
-
 function expandRef(state, refText) {
     const match = /^<(?:vector|array)#(\d+)>$/.exec(refText);
     if (!match) return refText;
@@ -479,14 +503,16 @@ export function runLiveCode(source) {
     };
     if (!compiled.ok) {
         const error = compiled.errors[0] || { line: 1, message: "这段代码没法编译" };
-        throw new LiveCodeError(translate(error.message), mapLine(error.line || 1));
+        throw new LiveCodeError(translate(error.message), mapLine(error.line || 1), error.col || 1);
     }
 
     const session = new DebugSession(prepared.source);
     const lines = source.split("\n");
+    const draw = drawSpecFromSource(source);
+    const initialValues = draw.values.slice();
     const ops = [];
     const seenVisits = [];
-    let previousArr = initialArray(source);
+    let previousArr = initialValues.slice();
     let finalArr = previousArr.slice();
     let pendingSwap = null;
     let astSteps = 0;
@@ -498,7 +524,13 @@ export function runLiveCode(source) {
 
     function finish(op, state) {
         op.vars = snapshotVars(state);
-        op.structures = readStructures(state, prepared.kinds);
+        const structures = readStructures(state, prepared.kinds);
+        for (const name of draw.names) {
+            if (name === draw.name) continue;
+            const values = readNamedVector(state, name);
+            if (values) structures.push({ name, kind: "vector", values });
+        }
+        op.structures = structures;
         ops.push(op);
     }
 
@@ -507,10 +539,14 @@ export function runLiveCode(source) {
         astSteps += 1;
         if (state.status === "error") {
             const line = state.error?.line || state.currentLine || 1;
-            throw new LiveCodeError(translate(state.error?.summary || state.error?.message || "运行出错"), mapLine(line));
+            throw new LiveCodeError(
+                translate(state.error?.summary || state.error?.message || "运行出错"),
+                mapLine(line),
+                state.error?.column || state.error?.col || 1,
+            );
         }
 
-        const arr = readNamedVector(state, "arr");
+        const arr = draw.name ? readNamedVector(state, draw.name) : null;
         const visit = visitArgument(state);
         const structures = readStructures(state, prepared.kinds);
         const structKey = structures.map((item) => `${item.name}:${item.values.join(",")}`).join(";");
@@ -592,7 +628,7 @@ export function runLiveCode(source) {
                         }, state);
                     });
                 } else {
-                    const indices = indicesOnLine(lines, lastUserLine, state);
+                    const indices = indicesOnLine(lines, lastUserLine, state, draw.name);
                     if (indices.length >= 2) {
                         finish({
                             type: "Compare",
@@ -637,7 +673,9 @@ export function runLiveCode(source) {
     return {
         ops,
         kind: kind === "graph" && spec.count > 0 ? "graph" : "array",
-        values: initialArray(source),
+        values: initialValues.length ? initialValues : finalArr,
+        drawName: draw.name,
+        drawNames: draw.names,
         finalArr,
         graph: kind === "graph" ? layoutGraph(spec) : null,
         visits: seenVisits,

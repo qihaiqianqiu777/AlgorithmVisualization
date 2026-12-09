@@ -22,6 +22,7 @@
             <div class="sidebar-head">资源管理器</div>
             <div class="sidebar-section">算法可视化</div>
             <div id="file-tree"></div>
+            <input id="open-cpp" type="file" accept=".cpp,.cc,.cxx,.h,.hpp,text/plain" hidden>
             <div id="drag-ghost" class="drag-ghost" hidden></div>
         </aside>
         <div class="workbench">
@@ -58,7 +59,7 @@
                     </section>
                     <aside class="panel code-panel">
                         <div class="panel-bar">
-                            <h2 id="code-heading">伪代码</h2>
+                            <h2 id="code-heading">代码</h2>
                             <div id="editor-actions" class="editor-actions" hidden>
                                 <button type="button" id="copy-code">复制代码</button>
                                 <button type="button" id="download-code">下载 .cpp</button>
@@ -72,7 +73,7 @@
                                 <summary>这段 C++ 能写什么</summary>
                                 <p>编辑器是 Monaco，和 VS Code 一样，有语法高亮、括号配对、自动缩进和查找替换（Ctrl+F）。代码由 Fluxa-WebCP 在浏览器里解释，不是本机的 g++。</p>
                                 <p>可以用 <code>int</code>、<code>long long</code>、<code>double</code>、<code>bool</code>、<code>char</code>、<code>string</code>、<code>vector</code>、<code>map</code>、<code>pair</code>、<code>tuple</code>、指针和引用，也可以写自己的函数和递归。<code>if</code>、<code>for</code>、<code>while</code>、范围 for、<code>cin</code> / <code>cout</code>、<code>swap</code>、<code>sort</code>、<code>#include</code>、<code>#define</code> 都可以。</p>
-                                <p>名叫 <code>arr</code> 的 <code>vector&lt;int&gt;</code> 会画成柱子。<code>visit(u)</code> 会把图上的节点涂红。可以直接写 <code>queue&lt;int&gt;</code> 和 <code>stack&lt;int&gt;</code> 的 <code>push</code>、<code>pop</code>、<code>front</code>、<code>top</code>，运行前会补上一段 <code>vector</code> 实现，编辑器里的行号不变。图模式在代码里是 <code>vector&lt;vector&lt;int&gt;&gt; adj(n)</code> 加 <code>addEdge</code> 时，画布上的改动能写回去。</p>
+                                <p>任意 <code>vector&lt;int&gt;</code> 都会画成柱子，不看变量名。有好几个时，被下标用得最多的那个画成柱子，其余的画在下面并标出名字。可以用 <code>// @algviz draw: 名字</code> 指定柱子。<code>queue&lt;int&gt;</code> 和 <code>stack&lt;int&gt;</code> 按类型画成格子。<code>visit(u)</code> 给图节点上色。点行号左边可以下断点，播放到那一行会停下。报错会在对应行下面画红色波浪线。</p>
                                 <p>不支持 <code>struct</code> / <code>class</code>、<code>new</code> / <code>delete</code>。同一步停太久会当成死循环停下来，页面不会卡住。</p>
                             </details>
                         </div>

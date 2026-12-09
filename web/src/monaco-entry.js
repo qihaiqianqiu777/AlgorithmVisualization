@@ -18,7 +18,7 @@ function ensureWorker() {
     };
 }
 
-export function createCppEditor(element, value, onChange) {
+export function createCppEditor(element, value, onChange, onBreakpoints) {
     ensureWorker();
     const editor = monaco.editor.create(element, {
         value,
@@ -39,13 +39,36 @@ export function createCppEditor(element, value, onChange) {
         renderLineHighlight: "none",
         padding: { top: 8, bottom: 8 },
         overviewRulerLanes: 0,
+        glyphMargin: true,
         hideCursorInOverviewRuler: true,
         scrollbar: { vertical: "visible", horizontal: "visible", verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
     });
     let applying = false;
     let decorations = [];
+    let breakpointLines = [];
+    let breakpointDecorations = [];
+    const paintBreakpoints = () => {
+        breakpointDecorations = editor.deltaDecorations(breakpointDecorations, breakpointLines.map((line) => ({
+            range: new monaco.Range(line, 1, line, 1),
+            options: {
+                isWholeLine: false,
+                glyphMarginClassName: "breakpoint-glyph",
+            },
+        })));
+    };
     editor.onDidChangeModelContent(() => {
         if (!applying) onChange(editor.getValue());
+    });
+    editor.onMouseDown((event) => {
+        const kind = event.target.type;
+        const margin = monaco.editor.MouseTargetType;
+        if (kind !== margin.GUTTER_GLYPH_MARGIN && kind !== margin.GUTTER_LINE_NUMBERS) return;
+        const line = event.target.position?.lineNumber;
+        if (!line) return;
+        if (breakpointLines.includes(line)) breakpointLines = breakpointLines.filter((item) => item !== line);
+        else breakpointLines = [...breakpointLines, line].sort((left, right) => left - right);
+        paintBreakpoints();
+        onBreakpoints?.(breakpointLines.slice());
     });
     return {
         getValue: () => editor.getValue(),
@@ -73,6 +96,28 @@ export function createCppEditor(element, value, onChange) {
         setCompact(compact) {
             editor.updateOptions({ fontSize: compact ? 12 : 14 });
             editor.layout();
+        },
+        getBreakpoints: () => breakpointLines.slice(),
+        setBreakpoints(lines) {
+            breakpointLines = [...new Set(lines.filter((line) => line > 0))].sort((left, right) => left - right);
+            paintBreakpoints();
+        },
+        setError(line, column, message) {
+            const model = editor.getModel();
+            if (!model || !line) {
+                if (model) monaco.editor.setModelMarkers(model, "algviz", []);
+                return;
+            }
+            const start = Math.max(1, column || 1);
+            const end = Math.max(start + 1, model.getLineMaxColumn(line));
+            monaco.editor.setModelMarkers(model, "algviz", [{
+                severity: monaco.MarkerSeverity.Error,
+                message: message || "这里有错误",
+                startLineNumber: line,
+                startColumn: start,
+                endLineNumber: line,
+                endColumn: end,
+            }]);
         },
     };
 }

@@ -9,6 +9,7 @@ import {
     LiveCodeError,
     QUEUE_BFS_SOURCE,
     STACK_DFS_SOURCE,
+    drawSpecFromSource,
     layoutGraph,
     prepareFluxaSource,
     runLiveCode,
@@ -137,6 +138,32 @@ function graphSpec(source) {
         })),
     };
 }
+
+test("vector<int> 不看变量名，arr1 也会画成柱子", () => {
+    const source = BUBBLE_SOURCE.replaceAll("arr", "arr1");
+    const spec = drawSpecFromSource(source);
+    assert.equal(spec.name, "arr1");
+    assert.deepEqual(spec.values, [5, 1, 4, 2, 8, 3]);
+    const result = runLiveCode(source);
+    assert.equal(result.drawName, "arr1");
+    assert.deepEqual(sorted(result.values, result.ops), [1, 2, 3, 4, 5, 8]);
+});
+
+test("多个 vector<int> 都会被认出来", () => {
+    const source = `#include <bits/stdc++.h>
+using namespace std;
+int main() {
+    vector<int> arr1 = {3, 1};
+    vector<int> extra = {9, 8};
+    if (arr1[0] > arr1[1]) swap(arr1[0], arr1[1]);
+    return 0;
+}`;
+    const spec = drawSpecFromSource(source);
+    assert.deepEqual(spec.names, ["arr1", "extra"]);
+    assert.equal(spec.name, "arr1");
+    const result = runLiveCode(source);
+    assert.ok(result.ops.some((step) => step.structures.some((item) => item.kind === "vector" && item.name === "extra")));
+});
 
 test("死循环会在步数上限处停下来", () => {
     assert.throws(

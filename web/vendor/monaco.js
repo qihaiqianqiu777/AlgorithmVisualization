@@ -144798,7 +144798,7 @@ function ensureWorker() {
     }
   };
 }
-function createCppEditor(element, value, onChange) {
+function createCppEditor(element, value, onChange, onBreakpoints) {
   ensureWorker();
   const editor2 = editor.create(element, {
     value,
@@ -144819,13 +144819,36 @@ function createCppEditor(element, value, onChange) {
     renderLineHighlight: "none",
     padding: { top: 8, bottom: 8 },
     overviewRulerLanes: 0,
+    glyphMargin: true,
     hideCursorInOverviewRuler: true,
     scrollbar: { vertical: "visible", horizontal: "visible", verticalScrollbarSize: 10, horizontalScrollbarSize: 10 }
   });
   let applying = false;
   let decorations = [];
+  let breakpointLines = [];
+  let breakpointDecorations = [];
+  const paintBreakpoints = () => {
+    breakpointDecorations = editor2.deltaDecorations(breakpointDecorations, breakpointLines.map((line) => ({
+      range: new Range4(line, 1, line, 1),
+      options: {
+        isWholeLine: false,
+        glyphMarginClassName: "breakpoint-glyph"
+      }
+    })));
+  };
   editor2.onDidChangeModelContent(() => {
     if (!applying) onChange(editor2.getValue());
+  });
+  editor2.onMouseDown((event) => {
+    const kind = event.target.type;
+    const margin = editor.MouseTargetType;
+    if (kind !== margin.GUTTER_GLYPH_MARGIN && kind !== margin.GUTTER_LINE_NUMBERS) return;
+    const line = event.target.position?.lineNumber;
+    if (!line) return;
+    if (breakpointLines.includes(line)) breakpointLines = breakpointLines.filter((item) => item !== line);
+    else breakpointLines = [...breakpointLines, line].sort((left, right) => left - right);
+    paintBreakpoints();
+    onBreakpoints?.(breakpointLines.slice());
   });
   return {
     getValue: () => editor2.getValue(),
@@ -144853,6 +144876,28 @@ function createCppEditor(element, value, onChange) {
     setCompact(compact) {
       editor2.updateOptions({ fontSize: compact ? 12 : 14 });
       editor2.layout();
+    },
+    getBreakpoints: () => breakpointLines.slice(),
+    setBreakpoints(lines) {
+      breakpointLines = [...new Set(lines.filter((line) => line > 0))].sort((left, right) => left - right);
+      paintBreakpoints();
+    },
+    setError(line, column, message) {
+      const model = editor2.getModel();
+      if (!model || !line) {
+        if (model) editor.setModelMarkers(model, "algviz", []);
+        return;
+      }
+      const start = Math.max(1, column || 1);
+      const end = Math.max(start + 1, model.getLineMaxColumn(line));
+      editor.setModelMarkers(model, "algviz", [{
+        severity: MarkerSeverity3.Error,
+        message: message || "\u8FD9\u91CC\u6709\u9519\u8BEF",
+        startLineNumber: line,
+        startColumn: start,
+        endLineNumber: line,
+        endColumn: end
+      }]);
     }
   };
 }

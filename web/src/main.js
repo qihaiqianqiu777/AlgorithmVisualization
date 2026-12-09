@@ -8,6 +8,7 @@ import {
     settleArraySwap,
 } from "./algorithms.js";
 import { CATALOG, GROUPS, LIVE_ALGO, findAlgo } from "./catalog.js";
+import { liveLegend, presentCode } from "./cpp-view.js";
 import { drawArray, drawGraph, drawStructures, hitEdge, hitNode, prepareCanvas } from "./draw.js";
 import {
     createGroup,
@@ -16,6 +17,7 @@ import {
     deleteUserFile,
     downloadFileName,
     groupOf,
+    importSource,
     loadFileStore,
     moveFile,
     payloadForDownload,
@@ -103,6 +105,9 @@ const state = {
     liveGraph: null,
     livePositions: null,
     liveVars: { locals: [], globals: [] },
+    drawName: "",
+    breakpoints: new Set(),
+    breakArmed: 0,
     userFileId: null,
     monaco: null,
 };
@@ -499,7 +504,12 @@ function renderFileTree() {
     addGroup.className = "sidebar-action";
     addGroup.textContent = "新建栏目";
     addGroup.addEventListener("click", () => beginNewGroup(actions));
-    actions.append(create, addGroup);
+    const openLocal = document.createElement("button");
+    openLocal.type = "button";
+    openLocal.className = "sidebar-action";
+    openLocal.textContent = "打开本地文件";
+    openLocal.addEventListener("click", () => document.querySelector("#open-cpp").click());
+    actions.append(create, addGroup, openLocal);
     fileTree.append(actions);
     fileTree.append(renderFolder("top"));
     fileTree.append(renderFolder("mine"));
@@ -544,50 +554,8 @@ function renderFolder(groupId, custom = false) {
 function builtinRow(entry) {
     const row = document.createElement("div");
     row.className = "file-row";
-    row.append(fileButton(entry.id, entry.name, entry.id === "live"), moveButton(entry.id));
+    row.append(fileButton(entry.id, entry.name, entry.id === "live"));
     return row;
-}
-
-function moveButton(fileId) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "file-mini";
-    button.textContent = "移动";
-    button.addEventListener("click", (event) => {
-        event.stopPropagation();
-        event.preventDefault();
-        openMoveMenu(button, fileId);
-    });
-    return button;
-}
-
-function openMoveMenu(anchor, fileId) {
-    fileTree.querySelector(".move-menu")?.remove();
-    const menu = document.createElement("div");
-    menu.className = "move-menu";
-    const current = groupOf(files, fileId);
-    const choices = [
-        ["top", "顶部"],
-        ["mine", "我的文件"],
-        ...GROUPS.map((group) => [group.id, group.title]),
-        ...files.groups.map((group) => [group.id, group.title]),
-    ];
-    for (const [id, title] of choices) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.textContent = id === current ? `${title} · 当前` : title;
-        if (id === current) button.classList.add("is-current");
-        button.addEventListener("click", (event) => {
-            event.stopPropagation();
-            const result = moveFile(files, fileId, id);
-            if (result.ok) saveFileStore(files, localStorage);
-            else state.message = result.reason;
-            renderFileTree();
-            state.chromeDirty = true;
-        });
-        menu.append(button);
-    }
-    anchor.closest(".file-row")?.after(menu);
 }
 
 function renameGroupButton(groupId) {
@@ -679,7 +647,7 @@ function beginNewGroup(actions) {
 function userFileRow(file) {
     const row = document.createElement("div");
     row.className = "file-row";
-    row.append(fileButton(file.id, file.name, false), moveButton(file.id));
+    row.append(fileButton(file.id, file.name, false));
     const rename = document.createElement("button");
     rename.type = "button";
     rename.className = "file-mini";
@@ -768,8 +736,12 @@ function renderStageChrome() {
 
 function renderLegend() {
     legendNode.replaceChildren();
-    const items = state.algo.id === "live" && state.liveKind === "graph"
-        ? state.algo.graphLegend
+    const items = state.algo.id === "live"
+        ? liveLegend({
+            graph: state.liveKind === "graph",
+            structures: currentStructures(),
+            drawName: state.drawName,
+        })
         : state.algo.legend;
     for (const item of items) {
         const label = document.createElement("span");
@@ -1024,9 +996,13 @@ function renderCode(line) {
         positionEditorHighlight(line);
         return;
     }
+    const presented = presentCode(state.algo.id);
+    const lines = presented?.lines || state.algo.code;
+    const offset = presented?.offset || 0;
+    const shown = line >= 0 ? line + offset : -1;
     if (state.codeAlgo !== state.algo.id) {
         codeList.replaceChildren();
-        state.algo.code.forEach((text) => {
+        lines.forEach((text) => {
             const item = document.createElement("li");
             item.textContent = text;
             codeList.append(item);
@@ -1034,9 +1010,9 @@ function renderCode(line) {
         state.codeAlgo = state.algo.id;
     }
     [...codeList.children].forEach((item, index) => {
-        item.classList.toggle("is-current", index === line);
+        item.classList.toggle("is-current", index === shown);
     });
-    if (line >= 0) codeList.children[line]?.scrollIntoView({ block: "nearest" });
+    if (shown >= 0) codeList.children[shown]?.scrollIntoView({ block: "nearest" });
 }
 
 function addStat(name, value) {
@@ -1123,6 +1099,8 @@ function renderTransport() {
             : "可以改数据，然后播放或单步。");
     } else if (state.playing) {
         statusNode.textContent = `正在播放 ${current} / ${total}`;
+    } else if (state.message?.includes("断点")) {
+        statusNode.textContent = state.message;
     } else if (finished) {
         const last = state.ops[state.ops.length - 1];
         if (state.visual?.cycle) statusNode.textContent = "图里有环，排序停住了。";
@@ -1369,6 +1347,7 @@ function frame(now) {
             state.cursor += 1;
             state.wait += Math.max(step.duration || 0.15, 0.12) / state.speed;
             state.chromeDirty = true;
+            if (stopAtBreakpoint(step)) break;
         }
     }
     const view = prepareCanvas(canvas);
@@ -1462,6 +1441,36 @@ window.addEventListener("keydown", (event) => {
     }
 });
 
+function stopAtBreakpoint(step) {
+    if (state.algo?.id !== "live") return false;
+    const line = (step?.codeLine ?? -1) + 1;
+    if (line < 1 || !state.breakpoints.has(line)) {
+        state.breakArmed = 0;
+        return false;
+    }
+    if (state.breakArmed === line) return false;
+    state.breakArmed = line;
+    state.playing = false;
+    state.wait = 0;
+    state.message = `停在第 ${line} 行的断点。`;
+    return true;
+}
+
+function rememberBreakpoints(lines) {
+    const id = state.userFileId || "live";
+    files.breakpoints[id] = lines;
+    state.breakpoints = new Set(lines);
+    try { saveFileStore(files, localStorage); } catch { /* 断点这次没写进本地存储。 */ }
+}
+
+function restoreBreakpoints() {
+    const id = state.userFileId || "live";
+    const lines = files.breakpoints[id] || [];
+    state.breakpoints = new Set(lines);
+    state.breakArmed = 0;
+    state.monaco?.setBreakpoints(lines);
+}
+
 function formatLiveError(error) {
     if (!error) return "";
     if (error.line > 0 && !String(error.message).startsWith("第")) {
@@ -1475,7 +1484,7 @@ function setEditorMode(on) {
     codeList.hidden = on;
     editorActions.hidden = !on;
     varPanel.hidden = !on;
-    codeHeading.textContent = on ? "代码" : "伪代码";
+    codeHeading.textContent = "代码";
     workspace.classList.toggle("is-live", on);
     scheduleSplit();
 }
@@ -1608,9 +1617,11 @@ function renderEditorChrome() {
     if (state.liveError) {
         editorError.hidden = false;
         editorError.textContent = formatLiveError(state.liveError);
+        state.monaco?.setError(state.liveError.line, state.liveError.column, formatLiveError(state.liveError));
     } else {
         editorError.hidden = true;
         editorError.textContent = "";
+        state.monaco?.setError(0);
     }
 }
 
@@ -1632,6 +1643,10 @@ function compileLive(autoplay) {
         state.wait = 0;
         state.playing = Boolean(autoplay && result.ops.length);
         state.liveVars = result.initialVars || { locals: [], globals: [] };
+        state.drawName = result.drawName || "";
+        if ((result.drawNames || []).length > 1 && result.drawName) {
+            state.message = `柱子画的是 vector<int> ${result.drawName}，其余 vector<int> 画在下面。`;
+        }
         if (result.kind === "graph" && result.graph) {
             state.graph = applyLivePositions(result.graph);
             saveLivePositions();
@@ -1651,10 +1666,10 @@ function compileLive(autoplay) {
         state.message = "";
     }
     renderEditorChrome();
+    renderLegend();
     if (state.liveKind !== previousKind) {
         renderTools();
         renderOptions();
-        renderLegend();
     }
     state.chromeDirty = true;
 }
@@ -1678,7 +1693,7 @@ async function ensureMonaco(initial) {
         try { saveFileStore(files, localStorage); } catch { /* 这一次写不进本地存储。 */ }
         clearTimeout(state.liveTimer);
         state.liveTimer = setTimeout(() => compileLive(true), 450);
-    });
+    }, (lines) => rememberBreakpoints(lines));
     return state.monaco;
 }
 
@@ -1688,6 +1703,7 @@ async function openLive() {
     await ensureMonaco(source);
     state.livePositions = null;
     if (state.monaco.getValue() !== source) state.monaco.setValue(source);
+    restoreBreakpoints();
     compileLive(true);
     document.title = `${currentFileName()} · 算法可视化`;
     renderStageChrome();
@@ -1748,8 +1764,16 @@ splitter.addEventListener("dblclick", () => {
 window.addEventListener("pointermove", moveFileDrag);
 window.addEventListener("pointerup", endFileDrag);
 window.addEventListener("pointercancel", endFileDrag);
-document.addEventListener("click", (event) => {
-    if (!event.target.closest(".move-menu, .file-mini")) fileTree.querySelector(".move-menu")?.remove();
+document.querySelector("#open-cpp").addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    const source = await file.text();
+    const imported = importSource(files, source, file.name);
+    saveFileStore(files, localStorage);
+    renderFileTree();
+    renderWelcome();
+    location.hash = `#/file/${imported.file.id}`;
 });
 
 function activeSource() {

@@ -406,8 +406,8 @@ export function drawStructures(ctx, width, height, structures) {
         ctx.font = "12px WenQuanYi Micro Hei, PingFang SC, sans-serif";
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        const head = item.kind === "queue" ? "队头" : "栈底";
-        const tail = item.kind === "queue" ? "队尾" : "栈顶";
+        const head = item.kind === "queue" ? "队头" : item.kind === "stack" ? "栈底" : "数组";
+        const tail = item.kind === "queue" ? "队尾" : item.kind === "stack" ? "栈顶" : "";
         ctx.fillText(`${item.name} ${head}`, 8, top + rowHeight / 2);
         const labelWidth = 36;
         const startX = 86;

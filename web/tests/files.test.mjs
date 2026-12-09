@@ -4,6 +4,8 @@ import test from "node:test";
 import {
     createGroup,
     createUserFile,
+    importSource,
+    parseAlgvizHeader,
     deleteGroup,
     deleteUserFile,
     downloadFileName,
@@ -76,6 +78,26 @@ test("自建栏目可以收纳内置文件，删掉栏目后文件回到原来�
     assert.equal(groupOf(loaded, "live"), "top");
     assert.equal(groupOf(loaded, file.id), "mine");
     assert.equal(loaded.files[0].source, "int dp = 1;\n");
+});
+
+test("本地文件头能读出名字、栏目，并放进已保存的文件", () => {
+    const source = `// @algviz name: 我的冒泡
+// @algviz group: 动态规划
+// @algviz draw: arr1
+#include <bits/stdc++.h>
+int main() { return 0; }
+`;
+    assert.equal(parseAlgvizHeader(source).draw, "arr1");
+    const storage = memory();
+    const store = emptyStore();
+    const imported = importSource(store, source, "from-disk.cpp");
+    assert.equal(imported.file.name.includes("我的冒泡"), true);
+    assert.equal(imported.meta.group, "动态规划");
+    saveFileStore(store, storage);
+    const loaded = loadFileStore(storage);
+    assert.equal(loaded.files.length, 1);
+    assert.equal(loaded.files[0].source.includes("arr1"), true);
+    assert.equal(loaded.groups.some((group) => group.title === "动态规划"), true);
 });
 
 test("下载内容就是编辑器里的源码", () => {
