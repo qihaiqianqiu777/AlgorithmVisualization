@@ -3,98 +3,100 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f7f4ee">
+    <meta name="theme-color" content="#1e1e1e">
     <title>算法可视化</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="vendor/monaco.css">
 </head>
 <body>
-    <div class="app">
-        <header class="topbar">
-            <button id="back-button" class="back-button" type="button" hidden>返回</button>
-            <a class="brand" href="#/" id="brand-link">
-                <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true">
-                    <circle cx="12" cy="16" r="5"></circle>
-                    <circle cx="36" cy="12" r="5"></circle>
-                    <circle cx="24" cy="34" r="5"></circle>
-                    <path d="M16 18 L32 14 M15 20 L21 30 M33 16 L27 30"></path>
-                </svg>
-                <span>
-                    <strong>算法可视化</strong>
-                    <small>Algorithm Visualization</small>
-                </span>
-            </a>
-            <p id="top-note" class="top-note">在浏览器里把每一步看清楚</p>
-        </header>
-
-        <main id="home" class="home"></main>
-
-        <main id="stage" class="stage" hidden>
-            <section class="stage-intro">
-                <div>
-                    <p id="algo-kicker" class="kicker"></p>
-                    <h1 id="algo-title"></h1>
-                    <p id="algo-subtitle"></p>
-                </div>
-                <div id="algo-options" class="options"></div>
-            </section>
-
-            <div class="workspace">
-                <section class="panel canvas-panel">
-                    <div class="panel-bar">
-                        <div id="tools" class="tools"></div>
-                        <p id="status" class="status" role="status"></p>
-                    </div>
-                    <div class="canvas-wrap">
-                        <canvas id="board" aria-label="算法画布"></canvas>
-                    </div>
-                    <p id="caption" class="caption"></p>
-                    <div id="legend" class="legend"></div>
-                </section>
-
-                <aside class="panel code-panel">
-                    <div class="panel-bar">
-                        <h2 id="code-heading">伪代码</h2>
-                        <p id="progress" class="progress">0 / 0</p>
-                    </div>
-                    <div id="editor-wrap" hidden>
-                        <div class="editor-shell">
-                            <div id="editor-gutter" aria-hidden="true"></div>
-                            <div class="editor-code">
-                                <div id="editor-highlight" hidden></div>
-                                <textarea id="editor" spellcheck="false" aria-label="代码编辑器"></textarea>
-                            </div>
-                        </div>
-                        <p id="editor-error" class="editor-error" role="alert" hidden></p>
-                        <details class="editor-help">
-                            <summary>这里能写哪些 C++ 写法</summary>
-                            <p>这不是完整的 C++，浏览器里只跑一个够用的子集。可以写 <code>int</code>、<code>bool</code>、<code>if / else</code>、<code>while</code>、<code>for (int i = 0; i &lt; n; ++i)</code>，以及 <code>//</code> 注释。</p>
-                            <p>数组示例里，<code>n</code> 是长度，<code>arr[i]</code> 是第 i 根柱子。<code>swap(arr[i], arr[j])</code> 或 <code>std::swap</code> 会播放交换。比较两个 <code>arr</code> 元素时，柱子会高亮。</p>
-                            <p>图示例里，<code>start</code> 是起点，<code>adj[u]</code> 是邻居，<code>visited[u]</code> 一开始是 false，<code>visit(u)</code> 把节点涂红。可以用 <code>queue&lt;int&gt;</code> 的 <code>push</code>、<code>front</code>、<code>pop</code>、<code>empty</code>，以及 <code>for (int v : adj[u])</code>。</p>
-                            <p>不支持指针、类和自己定义的函数。执行超过 6000 步会当成死循环停下来，页面不会卡住。</p>
-                        </details>
-                    </div>
-                    <ol id="code-list"></ol>
-                    <dl id="stats" class="stats"></dl>
-                </aside>
+    <div class="ide">
+        <nav class="activity" aria-label="活动栏">
+            <button type="button" id="activity-files" class="is-on" title="资源管理器" aria-label="资源管理器">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+            </button>
+            <div class="activity-spacer"></div>
+            <a class="activity-mark" href="#/" title="算法可视化">AV</a>
+        </nav>
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-head">资源管理器</div>
+            <div class="sidebar-section">算法可视化</div>
+            <div id="file-tree"></div>
+        </aside>
+        <div class="workbench">
+            <div class="titlebar">
+                <button type="button" id="sidebar-toggle" class="sidebar-toggle" aria-label="切换侧边栏">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+                </button>
+                <div id="tabs" class="tabs"></div>
             </div>
-
-            <section class="transport" aria-label="播放控制">
-                <div class="transport-buttons">
-                    <button type="button" data-action="backstep">后退</button>
-                    <button type="button" data-action="play" class="is-play">播放</button>
-                    <button type="button" data-action="pause" class="is-pause">暂停</button>
-                    <button type="button" data-action="step" class="is-step">单步</button>
-                    <button type="button" data-action="reset" class="is-reset">重置</button>
+            <main id="welcome" class="welcome">
+                <p class="welcome-kicker">算法可视化</p>
+                <h1>打开左侧的文件</h1>
+                <p>每个算法是一个 <span class="mono">.cpp</span>。实时编辑在 <span class="mono">live.cpp</span>。</p>
+            </main>
+            <main id="stage" class="stage" hidden>
+                <section class="stage-intro">
+                    <div>
+                        <p id="algo-kicker" class="kicker"></p>
+                        <h1 id="algo-title"></h1>
+                        <p id="algo-subtitle"></p>
+                    </div>
+                    <div id="algo-options" class="options"></div>
+                </section>
+                <div class="workspace">
+                    <section class="panel canvas-panel">
+                        <div class="panel-bar">
+                            <div id="tools" class="tools"></div>
+                            <p id="status" class="status" role="status"></p>
+                        </div>
+                        <div class="canvas-wrap">
+                            <canvas id="board" aria-label="算法画布"></canvas>
+                        </div>
+                        <p id="caption" class="caption"></p>
+                        <div id="legend" class="legend"></div>
+                    </section>
+                    <aside class="panel code-panel">
+                        <div class="panel-bar">
+                            <h2 id="code-heading">伪代码</h2>
+                            <p id="progress" class="progress">0 / 0</p>
+                        </div>
+                        <div id="editor-wrap" hidden>
+                            <div id="monaco"></div>
+                            <p id="editor-error" class="editor-error" role="alert" hidden></p>
+                            <details class="editor-help">
+                                <summary>这段 C++ 能写什么</summary>
+                                <p>编辑器是 Monaco，和 VS Code 一样，有语法高亮、括号配对、自动缩进和查找替换（Ctrl+F）。代码由 Fluxa-WebCP 在浏览器里解释，不是本机的 g++。</p>
+                                <p>可以用 <code>int</code>、<code>long long</code>、<code>double</code>、<code>bool</code>、<code>char</code>、<code>string</code>、<code>vector</code>、<code>map</code>、<code>pair</code>、<code>tuple</code>、指针和引用，也可以写自己的函数和递归。<code>if</code>、<code>for</code>、<code>while</code>、范围 for、<code>cin</code> / <code>cout</code>、<code>swap</code>、<code>sort</code>、<code>#include</code>、<code>#define</code> 都可以。</p>
+                                <p>名叫 <code>arr</code> 的 <code>vector&lt;int&gt;</code> 会画成柱子。<code>visit(u)</code> 会把内置图上的节点涂红。Fluxa 没有 <code>queue</code> 和 <code>stack</code>，广度优先示例用 <code>vector</code> 加一个下标当队列。</p>
+                                <p>不支持 <code>struct</code> / <code>class</code>、<code>new</code> / <code>delete</code>。同一步停太久会当成死循环停下来，页面不会卡住。</p>
+                            </details>
+                        </div>
+                        <ol id="code-list"></ol>
+                        <dl id="stats" class="stats"></dl>
+                    </aside>
                 </div>
-                <label class="speed">
-                    速度
-                    <input id="speed" type="range" min="0.25" max="3" step="0.25" value="1">
-                    <span id="speed-label">1×</span>
-                </label>
-            </section>
-            <p class="key-hint">空格播放或暂停，左右方向键单步，R 重置。</p>
-        </main>
+                <section class="transport" aria-label="播放控制">
+                    <div class="transport-buttons">
+                        <button type="button" data-action="backstep">后退</button>
+                        <button type="button" data-action="play" class="is-play">播放</button>
+                        <button type="button" data-action="pause" class="is-pause">暂停</button>
+                        <button type="button" data-action="step" class="is-step">单步</button>
+                        <button type="button" data-action="reset" class="is-reset">重置</button>
+                    </div>
+                    <label class="speed">
+                        速度
+                        <input id="speed" type="range" min="0.25" max="3" step="0.25" value="1">
+                        <span id="speed-label">1×</span>
+                    </label>
+                </section>
+                <p class="key-hint">空格播放或暂停，左右方向键单步，R 重置。编辑器里 Ctrl+F 查找。</p>
+            </main>
+        </div>
+        <footer class="statusbar">
+            <span id="status-file">就绪</span>
+            <span>C++</span>
+        </footer>
     </div>
     <script type="module" src="src/main.js"></script>
 </body>

@@ -77,9 +77,9 @@ export function hitEdge(nodes, edges, px, py, metrics) {
 
 function drawGrid(ctx, width, height) {
     ctx.save();
-    ctx.fillStyle = "#f8fbfe";
+    ctx.fillStyle = "#1e1e1e";
     ctx.fillRect(0, 0, width, height);
-    ctx.strokeStyle = "rgba(47, 93, 140, 0.08)";
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
     ctx.lineWidth = 1;
     const gap = 28;
     for (let x = gap; x < width; x += gap) {
@@ -152,7 +152,7 @@ export function drawGraph(ctx, width, height, scene, time) {
     const byId = new Map(model.nodes.map((node) => [node.id, node]));
 
     if (!model.nodes.length) {
-        ctx.fillStyle = "#5c6b7a";
+        ctx.fillStyle = "#bbbbbb";
         ctx.font = "16px WenQuanYi Micro Hei, PingFang SC, sans-serif";
         ctx.textAlign = "center";
         ctx.fillText("在空白处点一下，添加第一个节点", width / 2, height / 2);
@@ -178,7 +178,7 @@ export function drawGraph(ctx, width, height, scene, time) {
         );
         const start = trimToCircle(from, to, metrics.radius);
         const end = trimToCircle(to, from, metrics.radius + (directed ? 2 : 0));
-        const color = focused ? "#e39b32" : chosen ? "#1f9d55" : "#314255";
+        const color = focused ? "#e39b32" : chosen ? "#3dd68c" : "#c5c5c5";
         const lineWidth = focused ? 5 : chosen ? 4 : 2;
         if (directed) drawArrow(ctx, start, end, color, lineWidth, false);
         else drawLine(ctx, start, end, color, lineWidth, false);
@@ -188,12 +188,12 @@ export function drawGraph(ctx, width, height, scene, time) {
             const label = String(edge.weight);
             ctx.font = "700 13px WenQuanYi Micro Hei, PingFang SC, sans-serif";
             const box = ctx.measureText(label).width + 12;
-            ctx.fillStyle = "#ffffff";
-            ctx.strokeStyle = "rgba(32, 33, 36, 0.16)";
+            ctx.fillStyle = "#252526";
+            ctx.strokeStyle = "#3c3c3c";
             roundRect(ctx, mid.x - box / 2, mid.y - 11, box, 22, 8);
             ctx.fill();
             ctx.stroke();
-            ctx.fillStyle = "#1c2834";
+            ctx.fillStyle = "#dddddd";
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             ctx.fillText(label, mid.x, mid.y + 0.5);
@@ -272,7 +272,7 @@ export function drawGraph(ctx, width, height, scene, time) {
         }
         if (distance != null) {
             ctx.font = "700 12px WenQuanYi Micro Hei, PingFang SC, sans-serif";
-            ctx.fillStyle = "#1c2834";
+            ctx.fillStyle = "#dddddd";
             ctx.textAlign = "center";
             ctx.textBaseline = "top";
             ctx.fillText(distance >= Number.MAX_SAFE_INTEGER / 2 ? "∞" : String(distance), point.x, point.y + radius + 6);
@@ -319,7 +319,7 @@ export function drawArray(ctx, width, height, visual, time) {
     drawGrid(ctx, width, height);
     const values = visual?.display ?? [];
     if (!values.length) {
-        ctx.fillStyle = "#5c6b7a";
+        ctx.fillStyle = "#bbbbbb";
         ctx.font = "16px WenQuanYi Micro Hei, PingFang SC, sans-serif";
         ctx.textAlign = "center";
         ctx.fillText("先生成一组数据", width / 2, height / 2);
@@ -371,11 +371,11 @@ export function drawArray(ctx, width, height, visual, time) {
         ctx.textBaseline = "middle";
         if (barHeight > 28) ctx.fillText(String(value), x + barWidth / 2, y + Math.min(barHeight / 2, 22));
         else {
-            ctx.fillStyle = "#1c2834";
+            ctx.fillStyle = "#dddddd";
             ctx.fillText(String(value), x + barWidth / 2, y - 10);
         }
 
-        ctx.fillStyle = "#5c6b7a";
+        ctx.fillStyle = "#bbbbbb";
         ctx.font = "12px WenQuanYi Micro Hei, PingFang SC, sans-serif";
         ctx.textBaseline = "top";
         ctx.fillText(String(index), x + barWidth / 2, baseline + 8);
@@ -386,7 +386,7 @@ export function drawArray(ctx, width, height, visual, time) {
             if (index === visual.range.right) tags.push("R");
             if (index === visual.range.mid) tags.push("M");
             if (tags.length) {
-                ctx.fillStyle = "#1f5fbf";
+                ctx.fillStyle = "#9cdcfe";
                 ctx.font = "700 11px WenQuanYi Micro Hei, PingFang SC, sans-serif";
                 ctx.fillText(tags.join(""), x + barWidth / 2, baseline + 24);
             }

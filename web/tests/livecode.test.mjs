@@ -1,57 +1,61 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { applyArrayStep, createArrayVisual, settleArraySwap } from "../src/algorithms.js";
-import {
-    BFS_SOURCE,
-    BUBBLE_SOURCE,
-    LiveCodeError,
-    runLiveCode,
-} from "../src/livecode.js";
+import { applyArrayStep, applyGraphStep, createArrayVisual, createGraphVisual, settleArraySwap } from "../src/algorithms.js";
+import { BFS_SOURCE, BUBBLE_SOURCE, LiveCodeError, runLiveCode } from "../src/fluxa-runner.js";
 
-function finish(values, ops) {
+function sorted(values, ops) {
     const visual = createArrayVisual(values);
     for (const step of ops) applyArrayStep(visual, step);
     settleArraySwap(visual);
     return visual.display;
 }
 
-test("默认冒泡代码能把数组排好，并且每一步都有行号", () => {
-    const result = runLiveCode(BUBBLE_SOURCE, { values: [3, 1, 2] });
-    assert.deepEqual(finish([3, 1, 2], result.ops), [1, 2, 3]);
+test("Fluxa 冒泡示例把 vector arr 排好", () => {
+    const result = runLiveCode(BUBBLE_SOURCE);
     assert.equal(result.kind, "array");
-    assert.ok(result.ops.every((step) => step.codeLine >= 0));
+    assert.deepEqual(sorted(result.values, result.ops), [1, 2, 3, 4, 5, 8]);
     assert.ok(result.ops.some((step) => step.type === "Swap"));
+    assert.ok(result.ops.every((step) => step.codeLine >= 0));
 });
 
-test("把大于改成小于以后，排序方向会反过来", () => {
+test("把大于改成小于后，柱子会按相反方向交换", () => {
     const source = BUBBLE_SOURCE.replace("arr[i] > arr[i + 1]", "arr[i] < arr[i + 1]");
-    const result = runLiveCode(source, { values: [1, 3, 2] });
-    assert.deepEqual(finish([1, 3, 2], result.ops), [3, 2, 1]);
+    const result = runLiveCode(source);
+    assert.deepEqual(sorted(result.values, result.ops), [8, 5, 4, 3, 2, 1]);
 });
 
-test("广度优先示例会按层访问节点", () => {
-    const adj = new Map([[0, [1]], [1, [0, 2]], [2, [1]]]);
-    const result = runLiveCode(BFS_SOURCE, {
-        values: [],
-        nodeIds: [0, 1, 2],
-        adj,
-        startId: 0,
-    });
+test("广度优先示例用 vector 当队列，并按 visit 上色", () => {
+    const result = runLiveCode(BFS_SOURCE);
     assert.equal(result.kind, "graph");
-    assert.deepEqual(result.ops.filter((step) => step.type === "VisitNode").map((step) => step.cur), [0, 1, 2]);
+    assert.deepEqual(result.visits, [0, 1, 2, 3, 4, 5, 6]);
+    const visual = createGraphVisual();
+    for (const step of result.ops) applyGraphStep(visual, step, "live", false);
+    assert.deepEqual(visual.visitOrder, [0, 1, 2, 3, 4, 5, 6]);
 });
 
-test("写错的代码会带上行号，而不是抛出页面崩溃", () => {
+test("自定义函数可以参与 vector 的初始值", () => {
+    const source = `#include <bits/stdc++.h>
+using namespace std;
+int twice(int x) { return x * 2; }
+int main() {
+    vector<int> arr = {twice(2), twice(5)};
+    return 0;
+}`;
+    const result = runLiveCode(source);
+    assert.deepEqual(result.finalArr, [4, 10]);
+});
+
+test("语法错误带上行号", () => {
     assert.throws(
-        () => runLiveCode("for (int i = 0 i < n; ++i) {}", { values: [1, 2] }),
-        (error) => error instanceof LiveCodeError && error.line === 1 && error.message.includes("分号"),
+        () => runLiveCode("int main() { for (int i = 0 i < 3; ++i) {} }"),
+        (error) => error instanceof LiveCodeError && error.line === 1 && /分号|semicolon|';'/.test(error.message),
     );
 });
 
 test("死循环会在步数上限处停下来", () => {
     assert.throws(
-        () => runLiveCode("while (true) {}", { values: [1] }),
+        () => runLiveCode("int main() { while (true) {} }"),
         (error) => error instanceof LiveCodeError && error.message.includes("死循环"),
     );
 });

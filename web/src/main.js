@@ -7,10 +7,10 @@ import {
     edgeId,
     settleArraySwap,
 } from "./algorithms.js";
-import { CATALOG, GROUPS, findAlgo, liveSearchSample } from "./catalog.js";
+import { CATALOG, GROUPS, findAlgo } from "./catalog.js";
 import { drawArray, drawGraph, hitEdge, hitNode, prepareCanvas } from "./draw.js";
 import { toNorm } from "./geometry.js";
-import { BFS_SOURCE, BUBBLE_SOURCE, LiveCodeError, runLiveCode } from "./livecode.js";
+import { BFS_SOURCE, BUBBLE_SOURCE, LiveCodeError, runLiveCode } from "./fluxa-runner.js";
 import {
     addEdge,
     addNode,
@@ -24,10 +24,12 @@ import {
     toAlgoGraph,
 } from "./model.js";
 
-const home = document.querySelector("#home");
+const welcome = document.querySelector("#welcome");
 const stage = document.querySelector("#stage");
-const backButton = document.querySelector("#back-button");
-const topNote = document.querySelector("#top-note");
+const fileTree = document.querySelector("#file-tree");
+const tabs = document.querySelector("#tabs");
+const statusFile = document.querySelector("#status-file");
+const sidebar = document.querySelector("#sidebar");
 const tools = document.querySelector("#tools");
 const options = document.querySelector("#algo-options");
 const statusNode = document.querySelector("#status");
@@ -68,13 +70,12 @@ const state = {
     liveKind: "array",
     liveTimer: 0,
     liveGraph: null,
+    monaco: null,
 };
 
-const editor = document.querySelector("#editor");
-const editorGutter = document.querySelector("#editor-gutter");
-const editorHighlight = document.querySelector("#editor-highlight");
 const editorError = document.querySelector("#editor-error");
 const editorWrap = document.querySelector("#editor-wrap");
+const monacoHost = document.querySelector("#monaco");
 const codeHeading = document.querySelector("#code-heading");
 const workspace = document.querySelector(".workspace");
 
@@ -277,46 +278,50 @@ function reset() {
     state.chromeDirty = true;
 }
 
-function renderHome() {
-    home.replaceChildren();
-    const hero = document.createElement("section");
-    hero.className = "hero";
-    const title = document.createElement("h1");
-    title.textContent = "把算法一步步跑给你看";
-    const copy = document.createElement("p");
-    copy.textContent = "这是原来那个 C++ / SFML 桌面程序的网页版。图可以自己画，数组可以重新生成，也可以直接改一段 C++ 风格的代码，看图跟着变。";
-    hero.append(title, copy);
-    home.append(hero, liveEntry());
+function fileButton(id, filename, live) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "file";
+    button.dataset.file = id;
+    const icon = document.createElement("span");
+    icon.className = live ? "file-icon is-live" : "file-icon";
+    const name = document.createElement("span");
+    name.textContent = filename;
+    button.append(icon, name);
+    button.addEventListener("click", () => {
+        location.hash = `#/${id}`;
+        if (window.matchMedia("(max-width: 860px)").matches) sidebar.classList.remove("is-open");
+    });
+    return button;
+}
 
+function renderFileTree() {
+    fileTree.replaceChildren();
+    fileTree.append(fileButton("live", "live.cpp", true));
     for (const group of GROUPS) {
-        const section = document.createElement("section");
-        section.className = "group";
-        const heading = document.createElement("h2");
-        heading.textContent = group.title;
-        const lead = document.createElement("p");
-        lead.className = "lead";
-        lead.textContent = group.lead;
-        const cards = document.createElement("div");
-        cards.className = "cards";
+        const folder = document.createElement("div");
+        folder.className = "folder";
+        const title = document.createElement("div");
+        title.className = "folder-name";
+        title.textContent = group.title;
+        folder.append(title);
         for (const algo of CATALOG.filter((item) => item.group === group.id)) {
-            const card = document.createElement("button");
-            card.type = "button";
-            card.className = "card";
-            const english = document.createElement("span");
-            english.className = "english";
-            english.textContent = algo.english;
-            const name = document.createElement("strong");
-            name.textContent = algo.name;
-            const blurb = document.createElement("span");
-            blurb.textContent = algo.blurb;
-            card.append(english, name, blurb);
-            card.addEventListener("click", () => {
-                location.hash = `#/${algo.id}`;
-            });
-            cards.append(card);
+            folder.append(fileButton(algo.id, `${algo.id}.cpp`, false));
         }
-        section.append(heading, lead, cards);
-        home.append(section);
+        fileTree.append(folder);
+    }
+}
+
+function renderTabs() {
+    tabs.replaceChildren();
+    const tab = document.createElement("div");
+    tab.className = "tab";
+    const fileName = state.algo ? (state.algo.id === "live" ? "live.cpp" : `${state.algo.id}.cpp`) : "欢迎";
+    tab.textContent = fileName;
+    tabs.append(tab);
+    statusFile.textContent = state.algo ? fileName : "就绪";
+    for (const button of fileTree.querySelectorAll(".file")) {
+        button.classList.toggle("is-active", button.dataset.file === (state.algo?.id || ""));
     }
 }
 
@@ -329,25 +334,6 @@ function renderStageChrome() {
     renderOptions();
     renderLegend();
     renderCode(-1);
-}
-
-function liveEntry() {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "live-entry";
-    const english = document.createElement("span");
-    english.className = "english";
-    english.textContent = "LIVE CODE";
-    const name = document.createElement("strong");
-    name.textContent = "代码实时编辑，图像跟着变";
-    const blurb = document.createElement("span");
-    blurb.className = "blurb";
-    blurb.textContent = "写一段接近 C++ 的代码。停手之后自动重新运行，播放、单步和速度都还在。";
-    button.append(english, name, blurb);
-    button.addEventListener("click", () => {
-        location.hash = "#/live";
-    });
-    return button;
 }
 
 function renderLegend() {
@@ -475,25 +461,7 @@ function reshuffle() {
 function renderOptions() {
     options.replaceChildren();
     const algo = state.algo;
-    if (algo.id === "live") {
-        if (state.liveKind === "graph") {
-            const note = document.createElement("span");
-            note.className = "choice";
-            note.textContent = "内置一张 7 个节点的图";
-            options.append(note);
-            return;
-        }
-        const label = document.createElement("label");
-        label.className = "choice";
-        const input = document.createElement("input");
-        input.id = "live-data";
-        input.value = (state.array?.values || [5, 1, 4, 2, 8, 3]).join(", ");
-        input.style.width = "180px";
-        input.addEventListener("change", () => compileLive(true));
-        label.append(document.createTextNode("数据"), input);
-        options.append(label);
-        return;
-    }
+    if (algo.id === "live") return;
     if (algo.directedToggle) {
         const label = document.createElement("label");
         label.className = "choice";
@@ -642,6 +610,7 @@ function addStat(name, value) {
 function renderStats() {
     statsNode.replaceChildren();
     const visual = state.visual;
+    if (!visual) return;
     if (showingGraph()) {
         const start = state.graph.startId ?? (state.graph.nodes.length ? Math.min(...state.graph.nodes.map((node) => node.id)) : "—");
         addStat("节点", String(state.graph.nodes.length));
@@ -720,20 +689,20 @@ function renderTransport() {
 function route() {
     const id = location.hash.replace(/^#\/?/, "");
     const algo = findAlgo(id);
-    const showHome = !algo;
-    home.hidden = !showHome;
-    stage.hidden = showHome;
-    backButton.hidden = showHome;
-    topNote.hidden = !showHome;
-    if (showHome) {
+    sidebar.classList.remove("is-open");
+    welcome.hidden = Boolean(algo);
+    stage.hidden = !algo;
+    if (!algo) {
         state.playing = false;
+        state.algo = null;
         document.title = "算法可视化";
-        renderHome();
+        renderTabs();
         return;
     }
     const keep = state.keep;
     state.keep = null;
     if (!state.algo || state.algo.id !== algo.id || keep) openAlgo(algo, keep);
+    renderTabs();
 }
 
 function boardPoint(event) {
@@ -933,10 +902,6 @@ function frame(now) {
     }
 }
 
-backButton.addEventListener("click", () => {
-    location.hash = "#/";
-});
-
 for (const button of transportButtons) {
     button.addEventListener("click", () => {
         const action = button.dataset.action;
@@ -997,40 +962,7 @@ function setEditorMode(on) {
     workspace.classList.toggle("is-live", on);
 }
 
-function defaultLiveValues() {
-    return [5, 1, 4, 2, 8, 3];
-}
-
-function parseLiveValues() {
-    const input = document.querySelector("#live-data");
-    if (!input) return state.array?.values?.length ? state.array.values.slice() : defaultLiveValues();
-    const values = input.value.split(/[\s,]+/).filter(Boolean).map((item) => Number(item));
-    if (!values.length || values.some((value) => !Number.isFinite(value))) {
-        throw new LiveCodeError("数据要写成整数，用逗号或空格分开", 0);
-    }
-    return values.slice(0, 16);
-}
-
-function liveAdjacency() {
-    const adj = new Map();
-    for (const node of state.liveGraph.nodes) adj.set(node.id, []);
-    for (const edge of state.liveGraph.edges) {
-        adj.get(edge.from).push(edge.to);
-        adj.get(edge.to).push(edge.from);
-    }
-    return adj;
-}
-
 function renderEditorChrome() {
-    const lines = editor.value.split("\n");
-    editorGutter.replaceChildren();
-    lines.forEach((_, index) => {
-        const row = document.createElement("div");
-        row.className = "gutter-line";
-        row.textContent = String(index + 1);
-        if (state.liveError && state.liveError.line === index + 1) row.classList.add("is-error");
-        editorGutter.append(row);
-    });
     if (state.liveError) {
         editorError.hidden = false;
         editorError.textContent = formatLiveError(state.liveError);
@@ -1041,30 +973,14 @@ function renderEditorChrome() {
 }
 
 function positionEditorHighlight(line) {
-    for (const row of editorGutter.children) row.classList.remove("is-current");
-    if (line >= 0 && editorGutter.children[line]) editorGutter.children[line].classList.add("is-current");
-    if (state.liveError && editorGutter.children[state.liveError.line - 1]) {
-        editorGutter.children[state.liveError.line - 1].classList.add("is-error");
-    }
-    if (line < 0) {
-        editorHighlight.hidden = true;
-        return;
-    }
-    editorHighlight.hidden = false;
-    editorHighlight.style.top = `${10 + line * 22 - editor.scrollTop}px`;
+    state.monaco?.highlightLine(line >= 0 ? line + 1 : 0);
 }
 
 function compileLive(autoplay) {
-    const source = editor.value;
+    const source = state.monaco ? state.monaco.getValue() : BUBBLE_SOURCE;
     const previousKind = state.liveKind;
     try {
-        const values = parseLiveValues();
-        const result = runLiveCode(source, {
-            values,
-            nodeIds: state.liveGraph.nodes.map((node) => node.id),
-            adj: liveAdjacency(),
-            startId: 0,
-        });
+        const result = runLiveCode(source);
         state.liveError = null;
         state.liveKind = result.kind;
         state.message = result.ops.length ? `已根据代码生成 ${result.ops.length} 步。` : "这段代码没有产生可以播放的步骤。";
@@ -1073,12 +989,12 @@ function compileLive(autoplay) {
         state.prepared = true;
         state.wait = 0;
         state.playing = Boolean(autoplay && result.ops.length);
-        if (result.kind === "graph") {
-            state.graph = state.liveGraph;
+        if (result.kind === "graph" && result.graph) {
+            state.graph = result.graph;
             state.visual = createGraphVisual();
         } else {
-            state.array = { values, count: values.length, target: 0, windowSize: 4 };
-            state.visual = createArrayVisual(values);
+            state.array = { values: result.values, count: result.values.length, target: 0, windowSize: 4 };
+            state.visual = createArrayVisual(result.values);
         }
     } catch (error) {
         state.playing = false;
@@ -1097,47 +1013,41 @@ function compileLive(autoplay) {
 }
 
 function loadLiveExample(source) {
-    editor.value = source;
+    state.monaco?.setValue(source);
     compileLive(true);
     renderOptions();
     renderLegend();
 }
 
-function openLive() {
-    if (!state.liveGraph) {
-        state.liveGraph = graphFromSample(liveSearchSample, { directed: false, weighted: false });
-    }
-    if (!editor.value.trim()) editor.value = BUBBLE_SOURCE;
+async function ensureMonaco() {
+    if (state.monaco) return state.monaco;
+    const module = await import("../vendor/monaco.js");
+    state.monaco = module.createCppEditor(monacoHost, BUBBLE_SOURCE, () => {
+        if (state.algo?.id !== "live") return;
+        clearTimeout(state.liveTimer);
+        state.liveTimer = setTimeout(() => compileLive(true), 450);
+    });
+    return state.monaco;
+}
+
+async function openLive() {
     setEditorMode(true);
+    await ensureMonaco();
+    if (!state.monaco.getValue().trim()) state.monaco.setValue(BUBBLE_SOURCE);
     compileLive(true);
-    document.title = "代码实时编辑 · 算法可视化";
+    document.title = "live.cpp · 算法可视化";
     renderStageChrome();
     state.chromeDirty = true;
 }
 
-editor.addEventListener("input", () => {
-    if (state.algo?.id !== "live") return;
-    renderEditorChrome();
-    clearTimeout(state.liveTimer);
-    state.liveTimer = setTimeout(() => compileLive(true), 420);
+document.querySelector("#sidebar-toggle").addEventListener("click", () => {
+    sidebar.classList.toggle("is-open");
 });
-
-editor.addEventListener("scroll", () => {
-    editorGutter.scrollTop = editor.scrollTop;
-    if (state.algo?.id !== "live") return;
-    const step = state.cursor > 0 ? state.ops[state.cursor - 1] : null;
-    positionEditorHighlight(step && step.codeLine >= 0 ? step.codeLine : -1);
-});
-
-editor.addEventListener("keydown", (event) => {
-    if (event.key !== "Tab") return;
-    event.preventDefault();
-    const start = editor.selectionStart;
-    editor.setRangeText("    ", start, editor.selectionEnd, "end");
-    editor.dispatchEvent(new Event("input"));
+document.querySelector("#activity-files").addEventListener("click", () => {
+    if (window.matchMedia("(max-width: 860px)").matches) sidebar.classList.toggle("is-open");
 });
 
 window.addEventListener("hashchange", route);
-renderHome();
+renderFileTree();
 route();
 requestAnimationFrame(frame);
