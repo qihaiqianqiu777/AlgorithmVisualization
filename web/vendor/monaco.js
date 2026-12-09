@@ -144800,6 +144800,7 @@ function ensureWorker() {
 }
 function createCppEditor(element, value, onChange, onBreakpoints) {
   ensureWorker();
+  element.replaceChildren();
   const editor2 = editor.create(element, {
     value,
     language: "cpp",
@@ -144828,6 +144829,7 @@ function createCppEditor(element, value, onChange, onBreakpoints) {
   let decorations = [];
   let breakpointLines = [];
   let breakpointDecorations = [];
+  let hoverDecorations = [];
   const paintBreakpoints = () => {
     breakpointDecorations = editor2.deltaDecorations(breakpointDecorations, breakpointLines.map((line) => ({
       range: new Range4(line, 1, line, 1),
@@ -144850,6 +144852,23 @@ function createCppEditor(element, value, onChange, onBreakpoints) {
     else breakpointLines = [...breakpointLines, line].sort((left, right) => left - right);
     paintBreakpoints();
     onBreakpoints?.(breakpointLines.slice());
+  });
+  editor2.onMouseMove((event) => {
+    const kind = event.target.type;
+    const margin = editor.MouseTargetType;
+    const line = event.target.position?.lineNumber;
+    const onMargin = kind === margin.GUTTER_GLYPH_MARGIN || kind === margin.GUTTER_LINE_NUMBERS;
+    if (!onMargin || !line || breakpointLines.includes(line)) {
+      hoverDecorations = editor2.deltaDecorations(hoverDecorations, []);
+      return;
+    }
+    hoverDecorations = editor2.deltaDecorations(hoverDecorations, [{
+      range: new Range4(line, 1, line, 1),
+      options: { glyphMarginClassName: "breakpoint-hover" }
+    }]);
+  });
+  editor2.onMouseLeave(() => {
+    hoverDecorations = editor2.deltaDecorations(hoverDecorations, []);
   });
   return {
     getValue: () => editor2.getValue(),

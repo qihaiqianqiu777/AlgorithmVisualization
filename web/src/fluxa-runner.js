@@ -622,6 +622,9 @@ export function runLiveCode(source) {
 
     function finish(op, state, arr) {
         op.vars = snapshotVars(state);
+        op.stack = (state.callStack || [])
+            .map((frame) => frame?.functionName)
+            .filter((name) => name && !name.startsWith("__av_"));
         const structures = readStructures(state, prepared.kinds);
         for (const name of draw.names) {
             if (name === draw.name) continue;

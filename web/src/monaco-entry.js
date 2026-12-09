@@ -20,6 +20,7 @@ function ensureWorker() {
 
 export function createCppEditor(element, value, onChange, onBreakpoints) {
     ensureWorker();
+    element.replaceChildren();
     const editor = monaco.editor.create(element, {
         value,
         language: "cpp",
@@ -48,6 +49,7 @@ export function createCppEditor(element, value, onChange, onBreakpoints) {
     let decorations = [];
     let breakpointLines = [];
     let breakpointDecorations = [];
+    let hoverDecorations = [];
     const paintBreakpoints = () => {
         breakpointDecorations = editor.deltaDecorations(breakpointDecorations, breakpointLines.map((line) => ({
             range: new monaco.Range(line, 1, line, 1),
@@ -70,6 +72,23 @@ export function createCppEditor(element, value, onChange, onBreakpoints) {
         else breakpointLines = [...breakpointLines, line].sort((left, right) => left - right);
         paintBreakpoints();
         onBreakpoints?.(breakpointLines.slice());
+    });
+    editor.onMouseMove((event) => {
+        const kind = event.target.type;
+        const margin = monaco.editor.MouseTargetType;
+        const line = event.target.position?.lineNumber;
+        const onMargin = kind === margin.GUTTER_GLYPH_MARGIN || kind === margin.GUTTER_LINE_NUMBERS;
+        if (!onMargin || !line || breakpointLines.includes(line)) {
+            hoverDecorations = editor.deltaDecorations(hoverDecorations, []);
+            return;
+        }
+        hoverDecorations = editor.deltaDecorations(hoverDecorations, [{
+            range: new monaco.Range(line, 1, line, 1),
+            options: { glyphMarginClassName: "breakpoint-hover" },
+        }]);
+    });
+    editor.onMouseLeave(() => {
+        hoverDecorations = editor.deltaDecorations(hoverDecorations, []);
     });
     return {
         getValue: () => editor.getValue(),
