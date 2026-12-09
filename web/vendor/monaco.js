@@ -144829,6 +144829,7 @@ function createCppEditor(element, value, onChange) {
   });
   return {
     getValue: () => editor2.getValue(),
+    layout: () => editor2.layout(),
     setValue(text2) {
       applying = true;
       editor2.setValue(text2);
@@ -144846,10 +144847,9 @@ function createCppEditor(element, value, onChange) {
           className: "execution-line"
         }
       }]);
-      editor2.revealLineInCenterIfOutsideViewport(line);
+      editor2.revealLine(line);
     },
-    focus: () => editor2.focus(),
-    layout: () => editor2.layout()
+    focus: () => editor2.focus()
   };
 }
 export {

@@ -49,6 +49,7 @@ export function createCppEditor(element, value, onChange) {
     });
     return {
         getValue: () => editor.getValue(),
+        layout: () => editor.layout(),
         setValue(text) {
             applying = true;
             editor.setValue(text);
@@ -66,9 +67,8 @@ export function createCppEditor(element, value, onChange) {
                     className: "execution-line",
                 },
             }]);
-            editor.revealLineInCenterIfOutsideViewport(line);
+            editor.revealLine(line);
         },
         focus: () => editor.focus(),
-        layout: () => editor.layout(),
     };
 }

@@ -289,9 +289,58 @@ function fileButton(id, filename, live) {
     name.textContent = filename;
     button.append(icon, name);
     button.addEventListener("click", () => {
-        location.hash = `#/${id}`;
-        if (window.matchMedia("(max-width: 860px)").matches) sidebar.classList.remove("is-open");
+        openFile(id);
     });
+    return button;
+}
+
+function openFile(id) {
+    location.hash = `#/${id}`;
+}
+
+function renderWelcome() {
+    const root = document.querySelector("#welcome-list");
+    root.replaceChildren();
+
+    const start = document.createElement("section");
+    start.className = "welcome-block";
+    const startLabel = document.createElement("h2");
+    startLabel.className = "welcome-label";
+    startLabel.textContent = "开始";
+    const startNote = document.createElement("p");
+    startNote.className = "welcome-note";
+    startNote.textContent = "写 C++，停手后画面重跑。Ctrl+F 查找。";
+    start.append(startLabel, startNote, welcomeRow("live", "live.cpp", "实时编辑"));
+    root.append(start);
+
+    for (const group of GROUPS) {
+        const block = document.createElement("section");
+        block.className = "welcome-block";
+        const label = document.createElement("h2");
+        label.className = "welcome-label";
+        label.textContent = group.title;
+        block.append(label);
+        for (const algo of CATALOG.filter((item) => item.group === group.id)) {
+            block.append(welcomeRow(algo.id, `${algo.id}.cpp`, algo.name));
+        }
+        root.append(block);
+    }
+}
+
+function welcomeRow(id, filename, description) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "welcome-row";
+    const icon = document.createElement("span");
+    icon.className = id === "live" ? "file-icon is-live" : "file-icon";
+    const file = document.createElement("span");
+    file.className = "welcome-file";
+    file.textContent = filename;
+    const desc = document.createElement("span");
+    desc.className = "welcome-desc";
+    desc.textContent = description;
+    button.append(icon, file, desc);
+    button.addEventListener("click", () => openFile(id));
     return button;
 }
 
@@ -1038,6 +1087,7 @@ async function openLive() {
     document.title = "live.cpp · 算法可视化";
     renderStageChrome();
     state.chromeDirty = true;
+    requestAnimationFrame(() => state.monaco?.layout());
 }
 
 document.querySelector("#sidebar-toggle").addEventListener("click", () => {
@@ -1049,5 +1099,6 @@ document.querySelector("#activity-files").addEventListener("click", () => {
 
 window.addEventListener("hashchange", route);
 renderFileTree();
+renderWelcome();
 route();
 requestAnimationFrame(frame);
