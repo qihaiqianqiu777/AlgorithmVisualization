@@ -10,17 +10,23 @@ import {
 import { CATALOG, GROUPS, LIVE_ALGO, findAlgo } from "./catalog.js";
 import { drawArray, drawGraph, drawStructures, hitEdge, hitNode, prepareCanvas } from "./draw.js";
 import {
+    createGroup,
     createUserFile,
+    deleteGroup,
     deleteUserFile,
     downloadFileName,
+    groupOf,
     loadFileStore,
+    moveFile,
     payloadForDownload,
+    renameGroup,
     renameUserFile,
     saveFileStore,
     updateSource,
 } from "./files.js";
 import { toNorm } from "./geometry.js";
 import { BUBBLE_SOURCE, LiveCodeError, QUEUE_BFS_SOURCE, STACK_DFS_SOURCE, runLiveCode, syncGraphSource } from "./fluxa-runner.js";
+import { DEFAULT_SPLIT, clampShare, loadSplit, saveSplit, shareFromPointer } from "./split.js";
 import {
     addEdge,
     addNode,
@@ -56,6 +62,13 @@ const transportButtons = [...document.querySelectorAll(".transport button")];
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const files = loadFileStore(localStorage);
+const split = loadSplit(localStorage);
+const splitter = document.querySelector("#splitter");
+const dragGhost = document.querySelector("#drag-ghost");
+const codePanel = document.querySelector(".code-panel");
+const canvasPanel = document.querySelector(".canvas-panel");
+let suppressClick = false;
+let fileDrag = null;
 const varPanel = document.querySelector("#var-panel");
 const varList = document.querySelector("#var-list");
 const editorActions = document.querySelector("#editor-actions");
@@ -376,7 +389,12 @@ function fileButton(id, filename, live) {
     const name = document.createElement("span");
     name.textContent = filename;
     button.append(icon, name);
-    button.addEventListener("click", () => {
+    button.addEventListener("pointerdown", (event) => startFileDrag(event, id, filename));
+    button.addEventListener("click", (event) => {
+        if (suppressClick) {
+            event.preventDefault();
+            return;
+        }
         openFile(id);
     });
     return button;
@@ -444,47 +462,221 @@ function welcomeRow(id, filename, description) {
     return button;
 }
 
+function treeEntries() {
+    return [
+        { id: "live", name: "live.cpp", builtin: true },
+        ...CATALOG.map((algo) => ({ id: algo.id, name: `${algo.id}.cpp`, builtin: true })),
+        ...files.files.map((file) => ({ id: file.id, name: file.name, builtin: false })),
+    ];
+}
+
+function entriesIn(groupId) {
+    return treeEntries().filter((entry) => groupOf(files, entry.id) === groupId);
+}
+
+function groupTitle(groupId) {
+    if (groupId === "top") return "顶部";
+    if (groupId === "mine") return "我的文件";
+    return GROUPS.find((group) => group.id === groupId)?.title
+        || files.groups.find((group) => group.id === groupId)?.title
+        || groupId;
+}
+
 function renderFileTree() {
     fileTree.replaceChildren();
+    const actions = document.createElement("div");
+    actions.className = "sidebar-actions";
     const create = document.createElement("button");
     create.type = "button";
     create.className = "sidebar-action";
     create.textContent = "新建文件";
     create.addEventListener("click", () => createAndOpenFile());
-    fileTree.append(create);
-    fileTree.append(fileButton("live", "live.cpp", true));
-    const mine = document.createElement("div");
-    mine.className = "folder";
-    const mineTitle = document.createElement("div");
-    mineTitle.className = "folder-name";
-    mineTitle.textContent = "我的文件";
-    mine.append(mineTitle);
-    if (!files.files.length) {
+    const addGroup = document.createElement("button");
+    addGroup.type = "button";
+    addGroup.className = "sidebar-action";
+    addGroup.textContent = "新建栏目";
+    addGroup.addEventListener("click", () => beginNewGroup(actions));
+    actions.append(create, addGroup);
+    fileTree.append(actions);
+    fileTree.append(renderFolder("top"));
+    fileTree.append(renderFolder("mine"));
+    for (const group of GROUPS) fileTree.append(renderFolder(group.id));
+    for (const group of files.groups) fileTree.append(renderFolder(group.id, true));
+}
+
+function renderFolder(groupId, custom = false) {
+    const folder = document.createElement("div");
+    folder.className = groupId === "top" ? "top-drop" : "folder";
+    folder.dataset.group = groupId;
+    if (groupId !== "top") {
+        const head = document.createElement("div");
+        head.className = "folder-head";
+        const title = document.createElement("div");
+        title.className = "folder-name";
+        title.textContent = groupTitle(groupId);
+        head.append(title);
+        if (custom) head.append(renameGroupButton(groupId), deleteGroupButton(groupId));
+        folder.append(head);
+    }
+    const hint = document.createElement("div");
+    hint.className = "drop-hint";
+    hint.textContent = groupId === "top" ? "放回顶部" : "放到这里";
+    folder.append(hint);
+    const entries = entriesIn(groupId);
+    if (!entries.length && groupId === "mine") {
         const empty = document.createElement("div");
         empty.className = "welcome-note";
         empty.textContent = "还没有";
-        mine.append(empty);
+        folder.append(empty);
+    } else if (!entries.length && custom) {
+        const empty = document.createElement("div");
+        empty.className = "welcome-note";
+        empty.textContent = "把文件拖到这里";
+        folder.append(empty);
     }
-    for (const file of files.files) mine.append(userFileRow(file));
-    fileTree.append(mine);
-    for (const group of GROUPS) {
-        const folder = document.createElement("div");
-        folder.className = "folder";
-        const title = document.createElement("div");
-        title.className = "folder-name";
-        title.textContent = group.title;
-        folder.append(title);
-        for (const algo of CATALOG.filter((item) => item.group === group.id)) {
-            folder.append(fileButton(algo.id, `${algo.id}.cpp`, false));
+    for (const entry of entries) folder.append(entry.builtin ? builtinRow(entry) : userFileRow(files.files.find((file) => file.id === entry.id)));
+    return folder;
+}
+
+function builtinRow(entry) {
+    const row = document.createElement("div");
+    row.className = "file-row";
+    row.append(fileButton(entry.id, entry.name, entry.id === "live"), moveButton(entry.id));
+    return row;
+}
+
+function moveButton(fileId) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "file-mini";
+    button.textContent = "移动";
+    button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        event.preventDefault();
+        openMoveMenu(button, fileId);
+    });
+    return button;
+}
+
+function openMoveMenu(anchor, fileId) {
+    fileTree.querySelector(".move-menu")?.remove();
+    const menu = document.createElement("div");
+    menu.className = "move-menu";
+    const current = groupOf(files, fileId);
+    const choices = [
+        ["top", "顶部"],
+        ["mine", "我的文件"],
+        ...GROUPS.map((group) => [group.id, group.title]),
+        ...files.groups.map((group) => [group.id, group.title]),
+    ];
+    for (const [id, title] of choices) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = id === current ? `${title} · 当前` : title;
+        if (id === current) button.classList.add("is-current");
+        button.addEventListener("click", (event) => {
+            event.stopPropagation();
+            const result = moveFile(files, fileId, id);
+            if (result.ok) saveFileStore(files, localStorage);
+            else state.message = result.reason;
+            renderFileTree();
+            state.chromeDirty = true;
+        });
+        menu.append(button);
+    }
+    anchor.closest(".file-row")?.after(menu);
+}
+
+function renameGroupButton(groupId) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "file-mini";
+    button.textContent = "改名";
+    button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const input = document.createElement("input");
+        input.className = "file-rename";
+        input.value = groupTitle(groupId);
+        const head = button.parentElement;
+        head.replaceChildren(input);
+        input.focus();
+        input.select();
+        const commit = () => {
+            if (input.dataset.done === "1") return;
+            input.dataset.done = "1";
+            const result = renameGroup(files, groupId, input.value);
+            if (!result.ok) state.message = result.reason;
+            else saveFileStore(files, localStorage);
+            renderFileTree();
+            state.chromeDirty = true;
+        };
+        input.addEventListener("keydown", (key) => {
+            if (key.key === "Enter") commit();
+            if (key.key === "Escape") {
+                input.dataset.done = "1";
+                renderFileTree();
+            }
+        });
+        input.addEventListener("blur", commit);
+    });
+    return button;
+}
+
+function deleteGroupButton(groupId) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "file-mini";
+    button.textContent = "删除";
+    button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (button.dataset.armed !== "1") {
+            button.dataset.armed = "1";
+            button.textContent = "确定";
+            return;
         }
-        fileTree.append(folder);
-    }
+        deleteGroup(files, groupId);
+        saveFileStore(files, localStorage);
+        state.message = "栏目已删除，文件回到了原来的位置。";
+        renderFileTree();
+        state.chromeDirty = true;
+    });
+    return button;
+}
+
+function beginNewGroup(actions) {
+    if (fileTree.querySelector(".group-draft")) return;
+    const input = document.createElement("input");
+    input.className = "file-rename group-draft";
+    input.placeholder = "例如动态规划";
+    actions.after(input);
+    input.focus();
+    const commit = () => {
+        if (input.dataset.done === "1") return;
+        input.dataset.done = "1";
+        if (!input.value.trim()) {
+            input.remove();
+            return;
+        }
+        const result = createGroup(files, input.value);
+        if (!result.ok) state.message = result.reason;
+        else saveFileStore(files, localStorage);
+        renderFileTree();
+        state.chromeDirty = true;
+    };
+    input.addEventListener("keydown", (key) => {
+        if (key.key === "Enter") commit();
+        if (key.key === "Escape") {
+            input.dataset.done = "1";
+            input.remove();
+        }
+    });
+    input.addEventListener("blur", commit);
 }
 
 function userFileRow(file) {
     const row = document.createElement("div");
     row.className = "file-row";
-    row.append(fileButton(file.id, file.name, false));
+    row.append(fileButton(file.id, file.name, false), moveButton(file.id));
     const rename = document.createElement("button");
     rename.type = "button";
     rename.className = "file-mini";
@@ -1257,6 +1449,85 @@ function setEditorMode(on) {
     varPanel.hidden = !on;
     codeHeading.textContent = on ? "代码" : "伪代码";
     workspace.classList.toggle("is-live", on);
+    scheduleSplit();
+}
+
+function isNarrow() {
+    return window.matchMedia("(max-width: 860px)").matches;
+}
+
+function applySplit() {
+    const narrow = isNarrow();
+    workspace.classList.toggle("is-stacked", narrow);
+    const codeFirst = workspace.classList.contains("is-live");
+    codePanel.style.order = codeFirst ? "0" : "2";
+    splitter.style.order = "1";
+    canvasPanel.style.order = codeFirst ? "2" : "0";
+    const rect = workspace.getBoundingClientRect();
+    const style = getComputedStyle(workspace);
+    const padStart = narrow ? parseFloat(style.paddingTop) : parseFloat(style.paddingLeft);
+    const padEnd = narrow ? parseFloat(style.paddingBottom) : parseFloat(style.paddingRight);
+    const inner = (narrow ? rect.height : rect.width) - padStart - padEnd;
+    const min = narrow ? 140 : 220;
+    const gutter = narrow ? 10 : 6;
+    const share = narrow ? split.mobile : split.desktop;
+    splitter.title = narrow ? "拖动调整高度，双击恢复" : "拖动调整大小，双击恢复";
+    splitter.setAttribute("aria-orientation", narrow ? "horizontal" : "vertical");
+    if (inner < min * 2 + gutter) return;
+    const available = inner - gutter;
+    const used = clampShare(share, available, min);
+    const codePx = Math.round(available * used);
+    codePanel.style.flex = `0 0 ${codePx}px`;
+    canvasPanel.style.flex = `0 0 ${available - codePx}px`;
+    splitter.setAttribute("aria-valuenow", String(Math.round(used * 100)));
+}
+
+function scheduleSplit() {
+    requestAnimationFrame(() => {
+        applySplit();
+        state.monaco?.layout();
+    });
+}
+
+function startFileDrag(event, id, name) {
+    if (event.button !== 0) return;
+    fileDrag = { id, name, x: event.clientX, y: event.clientY, moved: false, pointerId: event.pointerId };
+}
+
+function moveFileDrag(event) {
+    if (!fileDrag || event.pointerId !== fileDrag.pointerId) return;
+    if (!fileDrag.moved && Math.hypot(event.clientX - fileDrag.x, event.clientY - fileDrag.y) < 6) return;
+    if (!fileDrag.moved) {
+        fileDrag.moved = true;
+        document.body.classList.add("is-file-drag");
+        dragGhost.hidden = false;
+        dragGhost.textContent = fileDrag.name;
+    }
+    dragGhost.style.left = `${event.clientX + 12}px`;
+    dragGhost.style.top = `${event.clientY + 12}px`;
+    const target = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-group]");
+    for (const node of fileTree.querySelectorAll("[data-group]")) {
+        node.classList.toggle("is-drop", node === target);
+    }
+}
+
+function endFileDrag(event) {
+    if (!fileDrag || event.pointerId !== fileDrag.pointerId) return;
+    const drag = fileDrag;
+    fileDrag = null;
+    dragGhost.hidden = true;
+    document.body.classList.remove("is-file-drag");
+    const marked = fileTree.querySelector("[data-group].is-drop");
+    for (const node of fileTree.querySelectorAll(".is-drop")) node.classList.remove("is-drop");
+    if (!drag.moved) return;
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 0);
+    if (!marked || marked.dataset.group === groupOf(files, drag.id)) return;
+    const result = moveFile(files, drag.id, marked.dataset.group);
+    if (!result.ok) state.message = result.reason;
+    else saveFileStore(files, localStorage);
+    renderFileTree();
+    state.chromeDirty = true;
 }
 
 function currentStructures() {
@@ -1400,7 +1671,57 @@ async function openLive() {
 }
 
 window.addEventListener("resize", () => {
-    state.monaco?.setCompact(window.matchMedia("(max-width: 860px)").matches);
+    state.monaco?.setCompact(isNarrow());
+    scheduleSplit();
+});
+
+splitter.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    splitter.setPointerCapture(event.pointerId);
+    splitter.classList.add("is-active");
+    document.body.classList.add("is-splitting");
+    const move = (pointer) => {
+        const narrow = isNarrow();
+        const rect = workspace.getBoundingClientRect();
+        const share = shareFromPointer({
+            start: narrow ? rect.top : rect.left,
+            size: narrow ? rect.height : rect.width,
+            client: narrow ? pointer.clientY : pointer.clientX,
+            codeFirst: workspace.classList.contains("is-live"),
+            min: narrow ? 140 : 220,
+        });
+        if (narrow) split.mobile = share;
+        else split.desktop = share;
+        applySplit();
+        state.monaco?.layout();
+    };
+    const stop = () => {
+        splitter.classList.remove("is-active");
+        document.body.classList.remove("is-splitting");
+        splitter.removeEventListener("pointermove", move);
+        splitter.removeEventListener("pointerup", stop);
+        splitter.removeEventListener("pointercancel", stop);
+        saveSplit(localStorage, split);
+        state.monaco?.layout();
+    };
+    splitter.addEventListener("pointermove", move);
+    splitter.addEventListener("pointerup", stop);
+    splitter.addEventListener("pointercancel", stop);
+});
+
+splitter.addEventListener("dblclick", () => {
+    if (isNarrow()) split.mobile = DEFAULT_SPLIT.mobile;
+    else split.desktop = DEFAULT_SPLIT.desktop;
+    saveSplit(localStorage, split);
+    scheduleSplit();
+});
+
+window.addEventListener("pointermove", moveFileDrag);
+window.addEventListener("pointerup", endFileDrag);
+window.addEventListener("pointercancel", endFileDrag);
+document.addEventListener("click", (event) => {
+    if (!event.target.closest(".move-menu, .file-mini")) fileTree.querySelector(".move-menu")?.remove();
 });
 
 function activeSource() {

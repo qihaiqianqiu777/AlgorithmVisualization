@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+    createGroup,
     createUserFile,
+    deleteGroup,
     deleteUserFile,
     downloadFileName,
     emptyStore,
+    groupOf,
     isBuiltinFileId,
     loadFileStore,
+    moveFile,
     payloadForDownload,
     renameUserFile,
     saveFileStore,
@@ -51,6 +55,27 @@ test("内置文件不能删除或改名，用户文件可以", () => {
     assert.equal(file.name, "my-sort.cpp");
     assert.equal(deleteUserFile(store, file.id).ok, true);
     assert.equal(store.files.length, 0);
+});
+
+test("自建栏目可以收纳内置文件，删掉栏目后文件回到原来的地方", () => {
+    const storage = memory();
+    const store = emptyStore();
+    const created = createGroup(store, "动态规划");
+    assert.equal(created.ok, true);
+    assert.equal(moveFile(store, "bfs", created.group.id).ok, true);
+    assert.equal(moveFile(store, "live", created.group.id).ok, true);
+    const file = createUserFile(store, "int dp = 1;\n");
+    assert.equal(moveFile(store, file.id, created.group.id).ok, true);
+    assert.equal(deleteUserFile(store, "bfs").ok, false);
+    saveFileStore(store, storage);
+    const loaded = loadFileStore(storage);
+    assert.equal(groupOf(loaded, "bfs"), created.group.id);
+    assert.equal(deleteGroup(loaded, "traverse").ok, false);
+    assert.equal(deleteGroup(loaded, created.group.id).ok, true);
+    assert.equal(groupOf(loaded, "bfs"), "traverse");
+    assert.equal(groupOf(loaded, "live"), "top");
+    assert.equal(groupOf(loaded, file.id), "mine");
+    assert.equal(loaded.files[0].source, "int dp = 1;\n");
 });
 
 test("下载内容就是编辑器里的源码", () => {

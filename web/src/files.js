@@ -1,4 +1,4 @@
-import { CATALOG } from "./catalog.js";
+import { CATALOG, GROUPS } from "./catalog.js";
 
 export const STORAGE_KEY = "algviz.files.v1";
 
@@ -13,8 +13,14 @@ int main() {
 
 const RESERVED = new Set(["live.cpp", ...CATALOG.map((algo) => `${algo.id}.cpp`)]);
 
+export const BUILTIN_GROUPS = [
+    { id: "top", title: "顶部" },
+    { id: "mine", title: "我的文件" },
+    ...GROUPS.map((group) => ({ id: group.id, title: group.title })),
+];
+
 export function emptyStore() {
-    return { live: null, files: [] };
+    return { live: null, files: [], groups: [], placement: {} };
 }
 
 export function isBuiltinFileId(id) {
@@ -31,7 +37,38 @@ export function normalizeStore(data) {
         if (typeof item.name !== "string" || typeof item.source !== "string") continue;
         store.files.push({ id: item.id, name: item.name, source: item.source });
     }
+    const seen = new Set();
+    for (const item of Array.isArray(data.groups) ? data.groups : []) {
+        if (!item || typeof item.id !== "string" || !item.id.startsWith("g")) continue;
+        if (typeof item.title !== "string") continue;
+        const title = item.title.trim().replace(/\s+/g, " ").slice(0, 24);
+        if (!title || seen.has(item.id)) continue;
+        seen.add(item.id);
+        store.groups.push({ id: item.id, title });
+    }
+    if (data.placement && typeof data.placement === "object") {
+        for (const [id, groupId] of Object.entries(data.placement)) {
+            if (typeof groupId === "string" && isKnownGroup(store, groupId)) store.placement[id] = groupId;
+        }
+    }
     return store;
+}
+
+export function homeGroup(fileId) {
+    if (fileId === "live") return "top";
+    if (String(fileId).startsWith("u")) return "mine";
+    return CATALOG.find((algo) => algo.id === fileId)?.group || "mine";
+}
+
+export function isKnownGroup(store, groupId) {
+    if (BUILTIN_GROUPS.some((group) => group.id === groupId)) return true;
+    return store.groups.some((group) => group.id === groupId);
+}
+
+export function groupOf(store, fileId) {
+    const placed = store.placement?.[fileId];
+    if (placed && isKnownGroup(store, placed)) return placed;
+    return homeGroup(fileId);
 }
 
 export function loadFileStore(storage) {
@@ -48,6 +85,8 @@ export function saveFileStore(store, storage) {
     storage.setItem(STORAGE_KEY, JSON.stringify({
         live: store.live,
         files: store.files.map((file) => ({ id: file.id, name: file.name, source: file.source })),
+        groups: store.groups.map((group) => ({ id: group.id, title: group.title })),
+        placement: { ...store.placement },
     }));
 }
 
@@ -85,7 +124,59 @@ export function deleteUserFile(store, id) {
     const next = store.files.filter((file) => file.id !== id);
     if (next.length === store.files.length) return { ok: false, reason: "找不到这个文件。" };
     store.files = next;
+    delete store.placement[id];
     return { ok: true };
+}
+
+function cleanTitle(rawTitle) {
+    return String(rawTitle || "").trim().replace(/\s+/g, " ").slice(0, 24);
+}
+
+function titleTaken(store, title, exceptId = "") {
+    const reserved = new Set(BUILTIN_GROUPS.map((group) => group.title));
+    if (reserved.has(title)) return true;
+    return store.groups.some((group) => group.id !== exceptId && group.title === title);
+}
+
+export function createGroup(store, rawTitle) {
+    const title = cleanTitle(rawTitle);
+    if (!title) return { ok: false, reason: "栏目名不能是空的。" };
+    if (titleTaken(store, title)) return { ok: false, reason: "已经有这个栏目。" };
+    const next = store.groups.reduce((max, group) => Math.max(max, Number(group.id.slice(1)) || 0), 0) + 1;
+    const group = { id: `g${next}`, title };
+    store.groups.push(group);
+    return { ok: true, group };
+}
+
+export function renameGroup(store, id, rawTitle) {
+    const group = store.groups.find((item) => item.id === id);
+    if (!group) return { ok: false, reason: "内置栏目不能改名。" };
+    const title = cleanTitle(rawTitle);
+    if (!title) return { ok: false, reason: "栏目名不能是空的。" };
+    if (titleTaken(store, title, id)) return { ok: false, reason: "已经有这个栏目。" };
+    group.title = title;
+    return { ok: true, group };
+}
+
+export function deleteGroup(store, id) {
+    const group = store.groups.find((item) => item.id === id);
+    if (!group) return { ok: false, reason: "内置栏目不能删除。" };
+    store.groups = store.groups.filter((item) => item.id !== id);
+    for (const key of Object.keys(store.placement)) {
+        if (store.placement[key] === id) delete store.placement[key];
+    }
+    return { ok: true };
+}
+
+export function moveFile(store, fileId, groupId) {
+    const knownFile = fileId === "live"
+        || CATALOG.some((algo) => algo.id === fileId)
+        || store.files.some((file) => file.id === fileId);
+    if (!knownFile) return { ok: false, reason: "找不到这个文件。" };
+    if (!isKnownGroup(store, groupId)) return { ok: false, reason: "找不到这个栏目。" };
+    if (groupId === homeGroup(fileId)) delete store.placement[fileId];
+    else store.placement[fileId] = groupId;
+    return { ok: true, groupId: groupOf(store, fileId) };
 }
 
 export function updateSource(store, id, source) {
