@@ -884,7 +884,10 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
     .intro-demo, .intro-cards, .intro-mock { grid-template-columns: 1fr; }
 }
 
-.execution-line { background: rgba(255, 214, 102, 0.16); }
+.execution-line {
+    background: rgba(255, 225, 74, 0.34) !important;
+    box-shadow: inset 6px 0 0 #ffd400;
+}
 
 .breakpoint-glyph, .breakpoint-hover {
     background: #e51400;
@@ -1228,6 +1231,22 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 
 #intro-code li.is-current { background: #ffe14a; color: #111111; }
 
+.intro-demo { position: relative; }
+
+.intro-running {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    margin: 0;
+    padding: 4px 8px;
+    background: #ffe14a;
+    color: #111111;
+    font-size: 12px;
+    font-weight: 800;
+}
+
+#shortcut-bubble { display: none !important; }
+
 #intro-board { background: #111111; }
 
 .intro-cards article, .intro-faq details, .intro-mock {
@@ -1294,13 +1313,25 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 }
 
 .panel, .canvas-wrap, #code-list {
-    background: #111111;
+    background: #14120a;
     border: 3px solid #111111;
     color: #f4f4f4;
 }
 
-.panel-bar, .transport {
-    background: #161616;
+.code-panel, .canvas-panel { background: #ffd400; }
+
+.panel-bar {
+    background: #ffd400;
+    color: #111111;
+    border-bottom: 3px solid #111111;
+}
+
+.panel-bar h2, .panel-bar .status, .panel-bar .progress { color: #111111; }
+
+.canvas-wrap, #monaco, #code-list { margin: 0 10px 10px; }
+
+.transport {
+    background: #111111;
     border-color: #111111;
 }
 
@@ -1337,4 +1368,42 @@ button, input, select, .intro-cards article, .intro-faq details { border-radius:
 
 @media (max-width: 800px) {
     .intro-hero h1 { font-size: 40px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .intro-hero h1::after {
+        content: "";
+        display: block;
+        height: 10px;
+        width: 18%;
+        margin-top: 14px;
+        background: #111111;
+        animation: intro-wipe 1.3s ease-in-out infinite alternate;
+    }
+
+    .intro-running { animation: intro-pop 1s ease-in-out infinite; }
+
+    #intro-code li.is-current { animation: intro-line 0.28s ease; }
+
+    .execution-line { animation: step-flash 0.4s ease; }
+
+    .preview-badge { animation: intro-pop 1.4s ease-in-out infinite; }
+}
+
+@keyframes intro-wipe {
+    from { width: 12%; }
+    to { width: 48%; }
+}
+
+@keyframes intro-pop {
+    50% { transform: translateY(-2px); }
+}
+
+@keyframes intro-line {
+    from { transform: translateX(-8px); }
+}
+
+@keyframes step-flash {
+    from { background: #ffe14a !important; }
+    to { background: rgba(255, 225, 74, 0.34) !important; }
 }

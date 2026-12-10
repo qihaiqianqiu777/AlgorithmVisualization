@@ -21,7 +21,7 @@ import {
 import { CATALOG, COMPLEXITY, GROUPS, LIVE_ALGO, findAlgo } from "./catalog.js";
 import { decodeSource, parseRoute, shareHash, sourceStamp } from "./share.js";
 import { liveLegend, presentCode } from "./cpp-view.js";
-import { drawArray, drawGraph, drawStructures, drawTable, hitEdge, hitNode, prepareCanvas } from "./draw.js";
+import { drawArray, drawGraph, drawStructures, drawTable, hitEdge, hitNode, prepareCanvas, visualsSettled } from "./draw.js";
 import {
     createGroup,
     createUserFile,
@@ -1456,6 +1456,7 @@ let introTimer = 0;
 
 function stopIntroDemo() {
     clearTimeout(introTimer);
+    cancelAnimationFrame(introTimer);
     introTimer = 0;
 }
 
@@ -1476,8 +1477,8 @@ function startIntroDemoNow() {
     const ops = runBubble(values);
     const visual = createArrayVisual(values);
     let cursor = 0;
-    const frame = () => {
-        if (document.querySelector("#intro")?.hidden) return;
+    let nextStep = 0;
+    const paint = (now) => {
         const rect = canvas.getBoundingClientRect();
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const width = Math.max(1, rect.width);
@@ -1486,28 +1487,41 @@ function startIntroDemoNow() {
         canvas.height = Math.max(1, Math.floor(height * dpr));
         const ctx = canvas.getContext("2d");
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        drawArray(ctx, width, height, visual, now);
+    };
+    const advance = (now) => {
         if (cursor < ops.length) {
             const step = ops[cursor];
             applyArrayStep(visual, step);
             if (visual.swap) {
                 if (reducedMotion) settleArraySwap(visual);
-                else visual.swap.startedAt = performance.now();
+                else {
+                    visual.swap.startedAt = now;
+                    visual.swap.wall = 280;
+                }
             }
             lines.forEach((item, index) => item.classList.toggle("is-current", index === step.codeLine));
             cursor += 1;
         } else {
             cursor = 0;
             visual.display = values.slice();
+            visual.shown = values.slice();
             visual.swap = null;
             visual.highlights = [];
             visual.sorted = new Set();
             visual.mode = "none";
             lines.forEach((item) => item.classList.remove("is-current"));
         }
-        drawArray(ctx, width, height, visual, performance.now());
-        introTimer = setTimeout(frame, visual.swap ? 320 : 460);
+        nextStep = now + (reducedMotion ? 700 : visual.swap ? 320 : 520);
     };
-    frame();
+    const frame = (now) => {
+        if (document.querySelector("#intro")?.hidden) return;
+        const swapDone = !visual.swap?.startedAt || now - visual.swap.startedAt >= (visual.swap.wall || 1);
+        if (now >= nextStep && visualsSettled(visual) && swapDone) advance(now);
+        paint(now);
+        introTimer = reducedMotion ? setTimeout(() => frame(performance.now()), 700) : requestAnimationFrame(frame);
+    };
+    introTimer = requestAnimationFrame(frame);
 }
 
 function route() {
@@ -1790,7 +1804,8 @@ function frame(now) {
         algoKind: state.algo.kind,
         liveKind: state.liveKind,
     });
-    const looping = state.playing || swapBusy(now) || mode === "graph";
+    const hot = (state.visual?.highlights?.length || 0) > 0 || state.visual?.nodeState?.size;
+    const looping = state.playing || swapBusy(now) || !visualsSettled(state.visual) || (!reducedMotion && (hot || mode === "graph"));
     if (looping) frameHandle = requestAnimationFrame(frame);
     if (!state.chromeDirty && !swapBusy(now) && mode !== "graph") return;
     const view = prepareCanvas(canvas);
@@ -1801,7 +1816,7 @@ function frame(now) {
     const band = share && structures.length ? Math.min(view.height * 0.36, 24 + structures.length * 52) : 0;
     const mainHeight = Math.max(40, view.height - band);
     if (mode === "table") {
-        drawTable(view.ctx, view.width, mainHeight, table || { name: state.drawName, rows: [] });
+        drawTable(view.ctx, view.width, mainHeight, table || { name: state.drawName, rows: [] }, now);
     } else if (mode === "graph" && state.graph) {
         drawGraph(view.ctx, view.width, mainHeight, {
             model: state.graph,
@@ -2401,7 +2416,38 @@ async function ensureMonaco(initial) {
         onFontSize: (size) => applyFontSize(size, true),
     });
     state.monaco.setFontSize(state.fontSize);
+    paintEditorTheme();
     return state.monaco;
+}
+
+function paintEditorTheme() {
+    const monaco = globalThis.monaco;
+    if (!monaco || paintEditorTheme.done) return;
+    paintEditorTheme.done = true;
+    monaco.editor.defineTheme("algoviz", {
+        base: "vs-dark",
+        inherit: true,
+        rules: [
+            { token: "keyword", foreground: "7AA2FF", fontStyle: "bold" },
+            { token: "string", foreground: "FF7A18" },
+            { token: "comment", foreground: "C4B15A" },
+            { token: "number", foreground: "FFE14A" },
+        ],
+        colors: {
+            "editor.background": "#14120A",
+            "editor.foreground": "#F4F4F4",
+            "editorLineNumber.foreground": "#5C4E12",
+            "editorLineNumber.activeForeground": "#111111",
+            "editorGutter.background": "#FFD400",
+            "editor.lineHighlightBackground": "#00000000",
+            "editor.lineHighlightBorder": "#00000000",
+            "editor.selectionBackground": "#2F6BFF66",
+            "editorCursor.foreground": "#FFD400",
+            "editorWidget.background": "#14120A",
+        },
+    });
+    monaco.editor.setTheme("algoviz");
+    monaco.editor.getEditors?.()[0]?.updateOptions?.({ renderLineHighlight: "gutter" });
 }
 
 async function openLive() {

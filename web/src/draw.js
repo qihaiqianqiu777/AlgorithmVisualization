@@ -85,24 +85,40 @@ function inkFor(color) {
     return color === YELLOW || color === PAPER ? INK : "#ffffff";
 }
 
+function motionReduced() {
+    return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+export function visualsSettled(visual) {
+    if (motionReduced()) return true;
+    const values = visual?.display;
+    const shown = visual?.shown;
+    if (!values?.length || !shown || shown.length !== values.length) return true;
+    return shown.every((value, index) => Math.abs(value - Number(values[index])) < 0.35);
+}
+
+function shownValues(visual, values) {
+    const targets = values.map((value) => Number(value) || 0);
+    if (motionReduced() || !visual.shown || visual.shown.length !== targets.length) {
+        visual.shown = targets.slice();
+        return visual.shown;
+    }
+    visual.shown = visual.shown.map((shown, index) => {
+        const target = targets[index];
+        const next = shown + (target - shown) * 0.38;
+        return Math.abs(target - next) < 0.35 ? target : next;
+    });
+    return visual.shown;
+}
+
 function drawGrid(ctx, width, height) {
     ctx.save();
-    ctx.fillStyle = INK;
+    ctx.fillStyle = "#14120a";
     ctx.fillRect(0, 0, width, height);
-    ctx.strokeStyle = "rgba(255, 225, 74, 0.16)";
-    ctx.lineWidth = 1;
+    ctx.fillStyle = "rgba(255, 212, 0, 0.55)";
     const gap = 28;
     for (let x = gap; x < width; x += gap) {
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, height);
-        ctx.stroke();
-    }
-    for (let y = gap; y < height; y += gap) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(width, y);
-        ctx.stroke();
+        for (let y = gap; y < height; y += gap) ctx.fillRect(x, y, 3, 3);
     }
     ctx.restore();
 }
@@ -243,12 +259,12 @@ export function drawGraph(ctx, width, height, scene, time) {
         }
     }
 
-    const pulse = 1 + Math.sin(time / 240) * 0.05;
     for (const node of model.nodes) {
         const point = nodePoint(node, metrics);
         const stateName = visual?.nodeState.get(node.id) ?? "default";
         const focused = visual?.focusNode === node.id;
-        const radius = metrics.radius * (stateName === "active" ? pulse : 1);
+        const pulse = motionReduced() ? 1 : 1 + Math.sin(time / 180) * (stateName === "active" ? 0.12 : 0.03);
+        const radius = metrics.radius * pulse;
         ctx.save();
         ctx.shadowColor = "rgba(28, 52, 84, 0.16)";
         ctx.shadowBlur = 12;
@@ -377,6 +393,8 @@ export function drawArray(ctx, width, height, visual, time) {
     const maxHeight = Math.max(40, baseline - padTop);
     const maxValue = Math.max(...values, 1);
     const slot = barWidth + gap;
+    const heights = shownValues(visual, values);
+    const reduce = motionReduced();
 
     let shift = new Map();
     if (visual.swap?.startedAt) {
@@ -387,20 +405,30 @@ export function drawArray(ctx, width, height, visual, time) {
         shift.set(visual.swap.i, distance);
         shift.set(visual.swap.j, -distance);
     }
-    void time;
+    ctx.strokeStyle = YELLOW;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(padX, baseline + 1);
+    ctx.lineTo(width - padX, baseline + 1);
+    ctx.stroke();
 
     values.forEach((value, index) => {
-        const barHeight = Math.max(12, (value / maxValue) * maxHeight);
+        const hot = visual.highlights.includes(index);
+        const bounce = hot && !reduce ? 1 + Math.sin(time / 120) * 0.045 : 1;
+        const barHeight = Math.max(12, (heights[index] / maxValue) * maxHeight * bounce);
         const x = origin + index * slot + (shift.get(index) ?? 0);
         const y = baseline - barHeight;
         const color = barColor(index, visual);
         ctx.save();
-        ctx.shadowColor = "rgba(28, 52, 84, 0.12)";
-        ctx.shadowBlur = 10;
-        ctx.shadowOffsetY = 6;
+        ctx.fillStyle = hot ? ORANGE : YELLOW;
+        ctx.fillRect(x + 6, y + 6, barWidth, barHeight);
         ctx.fillStyle = color;
-        roundRect(ctx, x, y, barWidth, barHeight, 0);
-        ctx.fill();
+        ctx.fillRect(x, y, barWidth, barHeight);
+        if (hot) {
+            ctx.strokeStyle = INK;
+            ctx.lineWidth = 3;
+            ctx.strokeRect(x + 1.5, y + 1.5, barWidth - 3, barHeight - 3);
+        }
         ctx.restore();
         if (visual.sorted?.has(index)) markBar(ctx, x, y, barWidth, barHeight, "sorted");
         else if (visual.mode === "swap" && visual.highlights.includes(index)) markBar(ctx, x, y, barWidth, barHeight, "swap");
@@ -440,7 +468,7 @@ export function drawArray(ctx, width, height, visual, time) {
     });
 }
 
-export function drawTable(ctx, width, height, table) {
+export function drawTable(ctx, width, height, table, time = 0) {
     const rows = table?.rows || [];
     if (!rows.length) {
         ctx.fillStyle = "#bbbbbb";
@@ -470,14 +498,20 @@ export function drawTable(ctx, width, height, table) {
         for (let column = 0; column < cols; column += 1) {
             const x = label + column * (cellW + gap);
             const hot = focus.has(`${rowIndex},${column}`);
+            const lift = hot && !motionReduced() ? Math.sin(time / 140) * 1.5 : 0;
             ctx.fillStyle = hot ? YELLOW : BLUE;
             if (rounded) {
-                roundRect(ctx, x, y, cellW, cellH, 4);
+                roundRect(ctx, x, y - lift, cellW, cellH, 0);
                 ctx.fill();
-            } else ctx.fillRect(x, y, cellW, cellH);
+            } else ctx.fillRect(x, y - lift, cellW, cellH);
+            if (hot) {
+                ctx.strokeStyle = ORANGE;
+                ctx.lineWidth = 3;
+                ctx.strokeRect(x + 1.5, y - lift + 1.5, cellW - 3, cellH - 3);
+            }
             const value = row[column];
             ctx.fillStyle = hot ? INK : "#ffffff";
-            ctx.fillText(value == null || Number.isNaN(value) ? "" : String(value), x + cellW / 2, y + cellH / 2);
+            ctx.fillText(value == null || Number.isNaN(value) ? "" : String(value), x + cellW / 2, y - lift + cellH / 2);
         }
     });
 }
