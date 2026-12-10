@@ -1836,7 +1836,7 @@ function frame(now) {
     if (structures.length) {
         view.ctx.save();
         if (band) view.ctx.translate(0, mainHeight);
-        drawStructures(view.ctx, view.width, band || view.height, structures);
+        drawStructures(view.ctx, view.width, band || view.height, structures, now);
         view.ctx.restore();
     }
     if (state.chromeDirty) {
@@ -2439,6 +2439,7 @@ function paintEditorTheme() {
             "editorLineNumber.foreground": "#5C4E12",
             "editorLineNumber.activeForeground": "#111111",
             "editorGutter.background": "#FFD400",
+            "editorGutter.foldingControlForeground": "#111111",
             "editor.lineHighlightBackground": "#00000000",
             "editor.lineHighlightBorder": "#00000000",
             "editor.selectionBackground": "#2F6BFF66",
@@ -2447,7 +2448,11 @@ function paintEditorTheme() {
         },
     });
     monaco.editor.setTheme("algoviz");
-    monaco.editor.getEditors?.()[0]?.updateOptions?.({ renderLineHighlight: "gutter" });
+    monaco.editor.getEditors?.()[0]?.updateOptions?.({
+        renderLineHighlight: "gutter",
+        lineNumbersMinChars: 2,
+        lineDecorationsWidth: 10,
+    });
 }
 
 async function openLive() {

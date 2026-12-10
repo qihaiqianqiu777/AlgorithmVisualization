@@ -204,9 +204,20 @@ export function drawGraph(ctx, width, height, scene, time) {
         );
         const start = trimToCircle(from, to, metrics.radius);
         const end = trimToCircle(to, from, metrics.radius + (directed ? 2 : 0));
-        const color = focused ? ORANGE : chosen ? YELLOW : "#8a8a8a";
+        const color = focused ? ORANGE : chosen ? YELLOW : BLUE;
         const lineWidth = focused ? 5 : chosen ? 4 : 2;
-        if (directed) drawArrow(ctx, start, end, color, lineWidth, false);
+        if (focused && !motionReduced()) {
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.lineWidth = lineWidth;
+            ctx.setLineDash([8, 6]);
+            ctx.lineDashOffset = -((time / 28) % 14);
+            ctx.beginPath();
+            ctx.moveTo(start.x, start.y);
+            ctx.lineTo(end.x, end.y);
+            ctx.stroke();
+            ctx.restore();
+        } else if (directed) drawArrow(ctx, start, end, color, lineWidth, false);
         else drawLine(ctx, start, end, color, lineWidth, false);
 
         if (weighted) {
@@ -469,6 +480,7 @@ export function drawArray(ctx, width, height, visual, time) {
 }
 
 export function drawTable(ctx, width, height, table, time = 0) {
+    drawGrid(ctx, width, height);
     const rows = table?.rows || [];
     if (!rows.length) {
         ctx.fillStyle = "#bbbbbb";
@@ -487,18 +499,20 @@ export function drawTable(ctx, width, height, table, time = 0) {
     ctx.font = "12px WenQuanYi Micro Hei, PingFang SC, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = "#9cdcfe";
+    ctx.fillStyle = YELLOW;
     for (let column = 0; column < cols; column += 1) {
         ctx.fillText(String(column), label + column * (cellW + gap) + cellW / 2, 16);
     }
     rows.forEach((row, rowIndex) => {
         const y = label + rowIndex * (cellH + gap);
-        ctx.fillStyle = "#9cdcfe";
+        ctx.fillStyle = YELLOW;
         ctx.fillText(String(rowIndex), 14, y + cellH / 2);
         for (let column = 0; column < cols; column += 1) {
             const x = label + column * (cellW + gap);
             const hot = focus.has(`${rowIndex},${column}`);
             const lift = hot && !motionReduced() ? Math.sin(time / 140) * 1.5 : 0;
+            ctx.fillStyle = hot ? ORANGE : YELLOW;
+            ctx.fillRect(x + 4, y - lift + 4, cellW, cellH);
             ctx.fillStyle = hot ? YELLOW : BLUE;
             if (rounded) {
                 roundRect(ctx, x, y - lift, cellW, cellH, 0);
@@ -516,14 +530,19 @@ export function drawTable(ctx, width, height, table, time = 0) {
     });
 }
 
-export function drawStructures(ctx, width, height, structures) {
+export function drawStructures(ctx, width, height, structures, time = 0) {
     if (!structures?.length || height < 8) return;
     const rowHeight = height / structures.length;
+    const reduce = motionReduced();
     structures.forEach((item, row) => {
         const top = row * rowHeight;
         const cells = item.values || [];
-        ctx.fillStyle = "#161616";
+        ctx.fillStyle = "#14120a";
         ctx.fillRect(0, top, width, rowHeight);
+        ctx.fillStyle = "rgba(255, 212, 0, 0.45)";
+        for (let x = 28; x < width; x += 28) {
+            for (let y = top + 14; y < top + rowHeight; y += 28) ctx.fillRect(x, y, 3, 3);
+        }
         ctx.fillStyle = PAPER;
         ctx.font = "12px WenQuanYi Micro Hei, PingFang SC, sans-serif";
         ctx.textAlign = "left";
@@ -535,11 +554,12 @@ export function drawStructures(ctx, width, height, structures) {
         const startX = 86;
         const gap = 6;
         const available = Math.max(40, width - startX - labelWidth - 12);
+        const room = Math.max(36, Math.min(84, rowHeight * 0.62));
         const size = cells.length
-            ? Math.max(16, Math.min(34, (available - gap * Math.max(0, cells.length - 1)) / cells.length))
-            : 28;
+            ? Math.max(28, Math.min(room, (available - gap * Math.max(0, cells.length - 1)) / cells.length))
+            : room;
         if (!cells.length) {
-            ctx.fillStyle = "#858585";
+            ctx.fillStyle = YELLOW;
             ctx.fillText("空", startX, top + rowHeight / 2);
             return;
         }
@@ -548,17 +568,21 @@ export function drawStructures(ctx, width, height, structures) {
             const y = top + Math.max(4, (rowHeight - size) / 2);
             const front = item.kind === "queue" && index === 0;
             const back = index === cells.length - 1;
+            const hot = front || (item.kind === "stack" && back);
+            const bounce = hot && !reduce ? 1 + Math.sin((time + index * 40) / 140) * 0.1 : 1;
+            const cellSize = Math.min(size, rowHeight - 8) * bounce;
             const cell = front ? YELLOW : back ? ORANGE : BLUE;
+            ctx.fillStyle = hot ? ORANGE : YELLOW;
+            ctx.fillRect(x + 4, y + 4, cellSize, cellSize);
             ctx.fillStyle = cell;
-            roundRect(ctx, x, y, size, Math.min(size, rowHeight - 8), 0);
-            ctx.fill();
+            ctx.fillRect(x, y, cellSize, cellSize);
             ctx.fillStyle = inkFor(cell);
             ctx.font = `700 ${Math.max(10, Math.min(13, size * 0.42))}px WenQuanYi Micro Hei, PingFang SC, sans-serif`;
             ctx.textAlign = "center";
-            ctx.fillText(String(value), x + size / 2, y + Math.min(size, rowHeight - 8) / 2);
+            ctx.fillText(String(value), x + cellSize / 2, y + cellSize / 2);
         });
         const endX = startX + cells.length * (size + gap) + 4;
-        ctx.fillStyle = "#bbbbbb";
+        ctx.fillStyle = PAPER;
         ctx.font = "12px WenQuanYi Micro Hei, PingFang SC, sans-serif";
         ctx.textAlign = "left";
         if (tail) ctx.fillText(tail, endX, top + rowHeight / 2);

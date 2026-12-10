@@ -1328,7 +1328,13 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 
 .panel-bar h2, .panel-bar .status, .panel-bar .progress { color: #111111; }
 
-.canvas-wrap, #monaco, #code-list { margin: 0 10px 10px; }
+.canvas-wrap { margin: 8px; }
+#monaco, #code-list { margin: 0; }
+
+.monaco-editor .margin-view-overlays .codicon,
+.monaco-editor .cldr .codicon {
+    color: #111111 !important;
+}
 
 .transport {
     background: #111111;
@@ -1388,6 +1394,34 @@ button, input, select, .intro-cards article, .intro-faq details { border-radius:
     .execution-line { animation: step-flash 0.4s ease; }
 
     .preview-badge { animation: intro-pop 1.4s ease-in-out infinite; }
+}
+
+.legend span, .caption, .key-hint, .stats, .stats dt, .stats dd {
+    color: #111111;
+}
+
+.preview-badge {
+    top: 8px;
+    right: 8px;
+    left: auto;
+    background: #ffd400;
+    border: 2px solid #111111;
+    color: #111111;
+    font-weight: 800;
+}
+
+.fold-toggle, .fold-pad { color: #ffd400; }
+
+.code-gutter { flex-basis: 1.6em; color: #ffd400; }
+
+.tools button, .choice, .options label {
+    background: #ffd400;
+    color: #111111;
+}
+
+.tools button.is-on {
+    background: #111111;
+    color: #ffd400;
 }
 
 @keyframes intro-wipe {
