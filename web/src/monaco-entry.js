@@ -1,3 +1,9 @@
+/**
+ * Monaco 的打包入口，只注册 C++ 高亮和折叠。
+ * 这里没有 JavaScript 语言服务。断点画在行号左侧的空白上，点一下放下或取消。
+ * 构建脚本是 web/build.mjs，页面运行时加载的是 vendor/monaco.js。
+ */
+
 import * as monaco from "../node_modules/monaco-editor/esm/vs/editor/editor.api.js";
 import "../node_modules/monaco-editor/esm/vs/editor/contrib/folding/browser/folding.js";
 import "../node_modules/monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon.css";
@@ -26,6 +32,7 @@ function ensureWorker() {
     };
 }
 
+// onChange 在每次改动时调用。粘贴有时到不了 onDidChangeModelContent，所以粘贴再补一次通知。
 export function createCppEditor(element, value, onChange, onBreakpoints, options = {}) {
     ensureWorker();
     element.replaceChildren();

@@ -1,3 +1,9 @@
+/**
+ * 浏览器本地的文件树。
+ * live.cpp、用户新建的 .cpp、自建栏目、文件被拖到哪个栏目、以及每个文件的断点都在这一份数据里。
+ * 内置算法可以换栏目，不能删除。文件开头的 @algviz 注释用来在导入时起名和归类。
+ */
+
 import { CATALOG, GROUPS } from "./catalog.js";
 
 export const STORAGE_KEY = "algviz.files.v1";
@@ -213,6 +219,7 @@ export function parseAlgvizHeader(source) {
     return meta;
 }
 
+// 头上的 // @algviz name / group / draw 仍是合法 C++ 注释，导入时才解释。
 export function importSource(store, source, fallbackName = "") {
     const meta = parseAlgvizHeader(source);
     const file = createUserFile(store, source);

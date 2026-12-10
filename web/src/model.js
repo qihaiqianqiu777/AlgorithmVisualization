@@ -1,3 +1,8 @@
+/**
+ * 图和数组的数据，不含播放。
+ * 节点坐标是 0 到 1。加边、删点、压缩编号都在这里，画布上的手势只决定要不要调用。
+ */
+
 import { autoWeight } from "./geometry.js";
 
 export function emptyGraph({ directed = false, weighted = false } = {}) {

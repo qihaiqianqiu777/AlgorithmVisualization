@@ -1,3 +1,9 @@
+/**
+ * 地址栏。
+ * 空哈希是首页，#/bubble 这类是预制算法，#/live 和 #/file/id 打开编辑器。
+ * 分享链接把源码和断点放在查询参数里，不经过服务器。
+ */
+
 export function sourceStamp(source) {
     let hash = 0;
     const text = String(source || "");

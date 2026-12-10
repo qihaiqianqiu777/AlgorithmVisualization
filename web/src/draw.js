@@ -1,3 +1,8 @@
+/**
+ * 只负责把当前画面画到 canvas 上：图、柱子、二维表、队列和栈。
+ * 不改算法状态。命中测试给画布编辑用，坐标换算在 geometry.js。
+ */
+
 import { edgeId } from "./algorithms.js";
 import { metricsFor, toPx } from "./geometry.js";
 
@@ -25,6 +30,7 @@ function nodePoint(node, metrics) {
     return toPx(node, metrics);
 }
 
+// 按设备像素比放大画布，上限 2，避免高分屏上把主线程画满。
 export function prepareCanvas(canvas) {
     const rect = canvas.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);

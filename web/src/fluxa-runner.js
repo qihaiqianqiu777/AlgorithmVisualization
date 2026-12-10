@@ -1,3 +1,10 @@
+/**
+ * 在浏览器里解释用户写的 C++，并收成可以播放的步骤。
+ * Fluxa 没有 queue / stack，运行前会补成 vector 实现；编辑器里的行号用 userLine 映射回去，所以不变。
+ * 画布改图能写回源码的，只有 vector<vector<int>> adj(n) 配连续的 addEdge。
+ * 这里不决定要不要播放。调用方传 autoplay，编辑器重编译时传的是 false。
+ */
+
 import { DebugSession, compile } from "../vendor/fluxa-webcp.js";
 
 export const MAX_AST_STEPS = 80000;
@@ -540,6 +547,7 @@ export function userLine(fluxaLine, insertAt, offset) {
     return line - offset;
 }
 
+// 把 queue<int> / stack<int> 换成 vector，并在 include 后面插入辅助函数。offset 是插进去的行数。
 export function prepareFluxaSource(source) {
     const kinds = new Map();
     const declared = source.split("\n").map((line) => {
@@ -592,6 +600,7 @@ function activeUserLine(state, prepared) {
     return userLine(state.currentLine, prepared.insertAt, prepared.offset);
 }
 
+// 写不回去就返回 reason，调用方会丢掉坐标缓存，避免画面和代码各记一套节点。
 export function syncGraphSource(source, graph) {
     const decl = /vector\s*<\s*vector\s*<\s*int\s*>\s*>\s+(\w+)\s*\(\s*(\d+)\s*\)/.exec(source);
     if (!decl) {
@@ -734,6 +743,7 @@ function readStructures(state, kinds) {
     return list;
 }
 
+// 先查花括号，再解释。同一步停太久会当成死循环停下来，不把页面卡住。
 export function runLiveCode(source) {
     const braces = braceIssue(source);
     if (braces) throw new LiveCodeError(braces.message, braces.line, braces.column);
