@@ -74,9 +74,33 @@ export function createCppEditor(element, value, onChange, onBreakpoints, options
             },
         })));
     };
-    editor.onDidChangeModelContent(() => {
-        if (!applying) onChange(editor.getValue());
+    const notify = () => {
+        if (applying) return;
+        onChange(editor.getValue());
+    };
+    const acceptPaste = (text) => {
+        const incoming = String(text || "");
+        const before = editor.getValue();
+        const landed = () => {
+            const now = editor.getValue();
+            if (incoming && now === before) editor.trigger("keyboard", "paste", { text: incoming });
+            notify();
+        };
+        setTimeout(landed, 0);
+        setTimeout(landed, 80);
+    };
+    editor.onDidChangeModelContent((event) => {
+        if (applying) return;
+        if (event.isFlush) {
+            onChange(editor.getValue());
+            return;
+        }
+        notify();
     });
+    editor.onDidPaste((event) => acceptPaste(event.text));
+    element.addEventListener("paste", (event) => {
+        acceptPaste(event.clipboardData?.getData("text/plain") || "");
+    }, true);
     editor.onMouseDown((event) => {
         const kind = event.target.type;
         const margin = monaco.editor.MouseTargetType;
@@ -134,8 +158,18 @@ export function createCppEditor(element, value, onChange, onBreakpoints, options
         },
         focus: () => editor.focus(),
         setFontSize(size) {
-            editor.updateOptions({ fontSize: size });
+            const px = Number(size) || 14;
+            const lineHeight = Math.round(px * 1.5);
+            editor.updateOptions({ fontSize: px, lineHeight });
+            const node = editor.getContainerDomNode?.();
+            if (node) {
+                node.style.fontSize = `${px}px`;
+                node.style.setProperty("--code-font-size", `${px}px`);
+            }
+            monaco.editor.remeasureFonts?.();
             editor.layout();
+            editor.render?.(true);
+            requestAnimationFrame(() => editor.layout());
         },
         setCompact(compact) {
             editor.updateOptions({ wordWrap: compact ? "on" : "off" });

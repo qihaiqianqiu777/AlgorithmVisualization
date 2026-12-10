@@ -17,7 +17,79 @@
     </style>
 </head>
 <body>
-    <div class="ide">
+    <div id="intro" class="intro">
+        <header class="intro-bar">
+            <a class="activity-mark intro-mark" href="#/">AV</a>
+            <span>算法可视化</span>
+            <a class="intro-enter" href="#/live">打开编辑器</a>
+        </header>
+        <section class="intro-hero">
+            <p class="kicker">在浏览器里</p>
+            <h1>写 C++，看它一步一步走。</h1>
+            <p>数组会变成柱子，二维数组会变成表格，队列、栈和图也会跟着当前这一行变。不用安装编译器。</p>
+            <div class="intro-actions">
+                <a class="welcome-primary" href="#/live">写一段 C++ 看看</a>
+                <a class="welcome-secondary" href="#/bubble">先看冒泡排序</a>
+            </div>
+        </section>
+        <section class="intro-demo" aria-label="冒泡排序演示">
+            <ol id="intro-code">
+                <li>for (int end = n - 1; end &gt; 0; --end) {</li>
+                <li>    for (int i = 0; i &lt; end; ++i) {</li>
+                <li>        // 相邻两项拿出来比</li>
+                <li>        if (arr[i] &gt; arr[i + 1]) {</li>
+                <li>            swap(arr[i], arr[i + 1]);</li>
+                <li>        }</li>
+            </ol>
+            <canvas id="intro-board" width="640" height="280" aria-label="冒泡排序的柱子"></canvas>
+        </section>
+        <section class="intro-why">
+            <h2>用来看什么</h2>
+            <div class="intro-cards">
+                <article>
+                    <h3>每一行都能停</h3>
+                    <p>播放、单步、步过、步出。点行号可以下断点，变量面板能写条件。</p>
+                </article>
+                <article>
+                    <h3>数据长在画面上</h3>
+                    <p><code>vector&lt;int&gt;</code> 是柱子，<code>vector&lt;vector&lt;int&gt;&gt;</code> 是表格，<code>queue</code> 和 <code>stack</code> 是一排格子，<code>addEdge</code> 是图。</p>
+                </article>
+                <article>
+                    <h3>代码留在这台浏览器里</h3>
+                    <p>新建的文件存在本地。可以复制、下载，也可以把一段代码做成链接发给别人。</p>
+                </article>
+            </div>
+        </section>
+        <section class="intro-preview">
+            <h2>进去之后是这样</h2>
+            <div class="intro-mock" aria-hidden="true">
+                <div class="intro-mock-side">资源管理器</div>
+                <div class="intro-mock-code">live.cpp</div>
+                <div class="intro-mock-board">画面</div>
+            </div>
+            <p>左边是文件，中间是代码，右边是画面。底部播放。深色布局和现在的编辑器是同一套。</p>
+        </section>
+        <section class="intro-faq">
+            <h2>常见问题</h2>
+            <details open>
+                <summary>要安装 C++ 吗？</summary>
+                <p>不用。代码在浏览器里解释，不是本机的 g++。</p>
+            </details>
+            <details>
+                <summary>能写哪些 C++？</summary>
+                <p>可以用 int、vector、map、函数、递归、if、for、while。暂不支持 struct、class、new、delete。</p>
+            </details>
+            <details>
+                <summary>改完代码会自己播放吗？</summary>
+                <p>不会。停手之后画面会按新代码重算，要点播放或单步才会动。</p>
+            </details>
+            <details>
+                <summary>桌面版还在吗？</summary>
+                <p>C++ / SFML 桌面程序在分支 desktop-sfml，不在这个网页里。</p>
+            </details>
+        </section>
+    </div>
+    <div class="ide" hidden>
         <nav class="activity" aria-label="活动栏">
             <button type="button" id="activity-files" class="is-on" title="资源管理器" aria-label="资源管理器">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
@@ -106,6 +178,7 @@
                             </details>
                         </div>
                         <ol id="code-list"></ol>
+                        <div id="var-split" class="var-split" hidden role="separator" aria-orientation="horizontal" aria-label="调整变量区高度" title="拖动调整变量区高度，双击恢复"></div>
                         <section id="var-panel" class="var-panel" hidden>
                             <h2>变量</h2>
                             <label class="condition">条件

@@ -5,6 +5,7 @@ import {
     createGraphVisual,
     describeOp,
     edgeId,
+    runBubble,
     settleArraySwap,
 } from "./algorithms.js";
 import {
@@ -42,7 +43,7 @@ import { toNorm } from "./geometry.js";
 import { BUBBLE_SOURCE, LiveCodeError, QUEUE_BFS_SOURCE, STACK_DFS_SOURCE, canvasMode, drawSpecFromSource, previewTable, runLiveCode, syncGraphSource } from "./fluxa-runner.js";
 import { FONT_MAX, FONT_MIN, FONT_STEP, clampFontSize, loadFontSize, saveFontSize } from "./editor-prefs.js";
 import { expandAround, foldRanges, hiddenLines } from "./fold.js";
-import { DEFAULT_SPLIT, clampShare, loadSplit, saveSplit, shareFromPointer } from "./split.js";
+import { DEFAULT_SPLIT, clampShare, clampVars, loadSplit, saveSplit, shareFromPointer } from "./split.js";
 import {
     addEdge,
     addNode,
@@ -90,6 +91,7 @@ const canvasPanel = document.querySelector(".canvas-panel");
 let suppressClick = false;
 let fileDrag = null;
 const varPanel = document.querySelector("#var-panel");
+const varSplit = document.querySelector("#var-split");
 const varList = document.querySelector("#var-list");
 const editorActions = document.querySelector("#editor-actions");
 
@@ -1441,6 +1443,73 @@ function paintStatus(text) {
     statusNode.append(button);
 }
 
+function setIntroMode(on) {
+    const intro = document.querySelector("#intro");
+    const ide = document.querySelector(".ide");
+    if (intro) intro.hidden = !on;
+    if (ide) ide.hidden = on;
+    if (on) startIntroDemo();
+    else stopIntroDemo();
+}
+
+let introTimer = 0;
+
+function stopIntroDemo() {
+    clearTimeout(introTimer);
+    introTimer = 0;
+}
+
+function startIntroDemo() {
+    try {
+        startIntroDemoNow();
+    } catch (error) {
+        console.error(error);
+    }
+}
+
+function startIntroDemoNow() {
+    stopIntroDemo();
+    const canvas = document.querySelector("#intro-board");
+    const lines = [...document.querySelectorAll("#intro-code li")];
+    if (!canvas) return;
+    const values = [5, 1, 4, 2, 8, 3];
+    const ops = runBubble(values);
+    const visual = createArrayVisual(values);
+    let cursor = 0;
+    const frame = () => {
+        if (document.querySelector("#intro")?.hidden) return;
+        const rect = canvas.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const width = Math.max(1, rect.width);
+        const height = Math.max(1, rect.height);
+        canvas.width = Math.max(1, Math.floor(width * dpr));
+        canvas.height = Math.max(1, Math.floor(height * dpr));
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        if (cursor < ops.length) {
+            const step = ops[cursor];
+            applyArrayStep(visual, step);
+            if (visual.swap) {
+                if (reducedMotion) settleArraySwap(visual);
+                else visual.swap.startedAt = performance.now();
+            }
+            lines.forEach((item, index) => item.classList.toggle("is-current", index === step.codeLine));
+            cursor += 1;
+        } else {
+            cursor = 0;
+            visual.display = values.slice();
+            visual.swap = null;
+            visual.highlights = [];
+            visual.sorted = new Set();
+            visual.mode = "none";
+            lines.forEach((item) => item.classList.remove("is-current"));
+        }
+        drawArray(ctx, width, height, visual, performance.now());
+        introTimer = setTimeout(frame, visual.swap ? 320 : 460);
+    };
+    frame();
+}
+
 function route() {
     const parsed = parseRoute(location.hash);
     try {
@@ -1451,6 +1520,18 @@ function route() {
         state.shareBreakpoints = [];
     }
     const id = parsed.path;
+    if (!id) {
+        setIntroMode(true);
+        welcome.hidden = false;
+        stage.hidden = true;
+        state.playing = false;
+        if (state.algo?.id === "live") persistEditor();
+        state.algo = null;
+        state.userFileId = null;
+        document.title = "算法可视化";
+        return;
+    }
+    setIntroMode(false);
     sidebar.classList.remove("is-open");
     if (id.startsWith("file/")) {
         const file = files.files.find((item) => item.id === id.slice(5));
@@ -1894,6 +1975,7 @@ function setEditorMode(on) {
     codeList.hidden = on;
     editorActions.hidden = !on;
     varPanel.hidden = !on;
+    if (varSplit) varSplit.hidden = !on;
     codeHeading.textContent = "代码";
     workspace.classList.toggle("is-live", on);
     stage.classList.toggle("is-live", on);
@@ -1928,6 +2010,19 @@ function applySplit() {
     codePanel.style.flex = `0 0 ${codePx}px`;
     canvasPanel.style.flex = `0 0 ${available - codePx}px`;
     splitter.setAttribute("aria-valuenow", String(Math.round(used * 100)));
+    applyVarHeight();
+}
+
+function applyVarHeight() {
+    if (!varPanel || varPanel.hidden || !codePanel) return;
+    const total = codePanel.clientHeight;
+    if (total < 220) return;
+    const height = Math.round(total * clampVars(split.vars));
+    const clamped = Math.max(96, Math.min(total - 180, height));
+    varPanel.style.flex = `0 0 ${clamped}px`;
+    varPanel.style.height = `${clamped}px`;
+    varPanel.style.maxHeight = "none";
+    state.monaco?.layout();
 }
 
 function scheduleSplit() {
@@ -2183,6 +2278,8 @@ function finishCompileMessage(data) {
     if (data.ok) applyCompileSuccess(data.result, wait.source, wait.autoplay, wait.previousCursor);
     else applyCompileError(data, wait.source, wait.options);
     publishCompile(wait.previousKind);
+    const latest = state.monaco?.getValue();
+    if (state.algo?.id === "live" && latest != null && latest !== wait.source) compileLive(false);
 }
 
 function compileLive(autoplay, options = {}) {
@@ -2190,6 +2287,7 @@ function compileLive(autoplay, options = {}) {
     const generation = options.generation ?? state.liveGeneration;
     if (generation !== state.liveGeneration) return;
     const source = state.monaco ? state.monaco.getValue() : BUBBLE_SOURCE;
+    state.compiledSource = source;
     const previousKind = state.liveKind;
     const previousCursor = state.prepared ? state.cursor : 0;
     const preview = drawSpecFromSource(source);
@@ -2230,7 +2328,10 @@ function paintFontControls() {
     if (readout) readout.textContent = String(state.fontSize);
     if (down) down.disabled = state.fontSize <= FONT_MIN;
     if (up) up.disabled = state.fontSize >= FONT_MAX;
-    codeList.style.fontSize = `${state.fontSize}px`;
+    const size = `${state.fontSize}px`;
+    codeList.style.fontSize = size;
+    document.querySelector(".code-panel")?.style.setProperty("--code-font-size", size);
+    document.documentElement.style.setProperty("--code-font-size", size);
 }
 
 function applyFontSize(size, fromEditor = false) {
@@ -2241,9 +2342,37 @@ function applyFontSize(size, fromEditor = false) {
     try { saveFontSize(localStorage, next); } catch { /* 字号这次没写进本地存储。 */ }
 }
 
+function showEditorFailure() {
+    monacoHost.replaceChildren();
+    const note = document.createElement("p");
+    note.className = "editor-load-error";
+    note.textContent = "编辑器没有加载出来。";
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.textContent = "再试一次";
+    retry.addEventListener("click", () => {
+        note.textContent = "正在重新加载编辑器…";
+        retry.disabled = true;
+        state.monaco = null;
+        ensureMonaco(sourceFor(state.userFileId)).then(() => {
+            compileLive(false);
+        }).catch(() => showEditorFailure());
+    });
+    note.append(document.createElement("br"), retry);
+    monacoHost.append(note);
+}
+
+async function loadMonacoModule() {
+    try {
+        return await import("../vendor/monaco.js");
+    } catch {
+        return import(`../vendor/monaco.js?retry=${Date.now()}`);
+    }
+}
+
 function preloadMonaco() {
     const load = () => {
-        import("../vendor/monaco.js").catch(() => { /* 预加载失败时，打开实时编辑再加载一次。 */ });
+        loadMonacoModule().catch(() => { /* 打开实时编辑时会再试一次。 */ });
     };
     if ("requestIdleCallback" in window) requestIdleCallback(load, { timeout: 1200 });
     else setTimeout(load, 300);
@@ -2251,21 +2380,27 @@ function preloadMonaco() {
 
 async function ensureMonaco(initial) {
     if (state.monaco) return state.monaco;
-    const module = await import("../vendor/monaco.js");
+    const module = await loadMonacoModule();
+    if (state.monaco) return state.monaco;
     state.monaco = module.createCppEditor(monacoHost, initial, (value) => {
         if (state.algo?.id !== "live") return;
         updateSource(files, state.userFileId || "live", value);
         try { saveFileStore(files, localStorage); } catch { /* 这一次写不进本地存储。 */ }
         clearTimeout(state.liveTimer);
         const generation = state.liveGeneration;
+        const previous = state.compiledSource || "";
+        const replaced = value !== previous && Math.abs(value.length - previous.length) > 24;
         state.liveTimer = setTimeout(() => {
             if (generation !== state.liveGeneration || state.algo?.id !== "live") return;
+            const latest = state.monaco?.getValue() ?? value;
+            if (latest === state.compiledSource && state.prepared && !state.compiling) return;
             compileLive(false);
-        }, 450);
+        }, replaced ? 20 : 450);
     }, (lines) => rememberBreakpoints(lines), {
         fontSize: state.fontSize,
         onFontSize: (size) => applyFontSize(size, true),
     });
+    state.monaco.setFontSize(state.fontSize);
     return state.monaco;
 }
 
@@ -2274,13 +2409,24 @@ async function openLive() {
     setEditorMode(true);
     state.message = "正在打开编辑器…";
     markDirty();
+    const failTimer = setTimeout(() => {
+        if (!state.monaco && monacoHost.textContent.includes("编辑器加载中")) showEditorFailure();
+    }, 8000);
     let source = sourceFor(state.userFileId);
     if (state.shareCode) {
         source = state.shareCode;
         updateSource(files, state.userFileId || "live", source);
         try { saveFileStore(files, localStorage); } catch { /* 分享的代码这次没存下。 */ }
     }
-    await ensureMonaco(source);
+    try {
+        await ensureMonaco(source);
+    } catch (error) {
+        clearTimeout(failTimer);
+        showEditorFailure();
+        console.error(error);
+        return;
+    }
+    clearTimeout(failTimer);
     if (generation !== state.liveGeneration || state.algo?.id !== "live") return;
     state.livePositions = null;
     if (state.monaco.getValue() !== source) {
@@ -2336,6 +2482,37 @@ splitter.addEventListener("pointerdown", (event) => {
     splitter.addEventListener("pointermove", move);
     splitter.addEventListener("pointerup", stop);
     splitter.addEventListener("pointercancel", stop);
+});
+
+varSplit?.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || varSplit.hidden) return;
+    event.preventDefault();
+    varSplit.setPointerCapture(event.pointerId);
+    varSplit.classList.add("is-active");
+    document.body.classList.add("is-splitting");
+    const move = (pointer) => {
+        const rect = codePanel.getBoundingClientRect();
+        if (rect.height <= 0) return;
+        split.vars = clampVars((rect.bottom - pointer.clientY) / rect.height);
+        applyVarHeight();
+    };
+    const stop = () => {
+        varSplit.classList.remove("is-active");
+        document.body.classList.remove("is-splitting");
+        varSplit.removeEventListener("pointermove", move);
+        varSplit.removeEventListener("pointerup", stop);
+        varSplit.removeEventListener("pointercancel", stop);
+        saveSplit(localStorage, split);
+    };
+    varSplit.addEventListener("pointermove", move);
+    varSplit.addEventListener("pointerup", stop);
+    varSplit.addEventListener("pointercancel", stop);
+});
+
+varSplit?.addEventListener("dblclick", () => {
+    split.vars = DEFAULT_SPLIT.vars;
+    saveSplit(localStorage, split);
+    applyVarHeight();
 });
 
 splitter.addEventListener("dblclick", () => {
