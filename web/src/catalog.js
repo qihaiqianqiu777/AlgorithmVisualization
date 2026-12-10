@@ -105,17 +105,17 @@ const topoSample = {
 };
 
 const graphLegend = [
-    { swatch: "#ffffff", border: "#202124", label: "还没走到" },
-    { swatch: "#2ecc71", label: "当前关注" },
-    { swatch: "#e53935", label: "已经访问" },
-    { swatch: "#1f9d55", label: "选中的边", line: true },
+    { swatch: "#2f6bff", label: "还没走到" },
+    { swatch: "#ffe14a", label: "当前关注" },
+    { swatch: "#ff7a18", label: "已经访问" },
+    { swatch: "#ffe14a", label: "选中的边", line: true },
 ];
 
 const sortLegend = [
-    { swatch: "#2f80ed", label: "数组元素" },
-    { swatch: "#f1c40f", label: "当前关注" },
-    { swatch: "#e53935", label: "正在变化" },
-    { swatch: "#1f9d55", label: "已经确定" },
+    { swatch: "#2f6bff", label: "数组元素" },
+    { swatch: "#ffe14a", label: "当前关注" },
+    { swatch: "#ff7a18", label: "正在变化" },
+    { swatch: "#f4f4f4", label: "已经确定" },
 ];
 
 export const CATALOG = [
@@ -214,9 +214,9 @@ export const CATALOG = [
         run: runTopo,
         sample: topoSample,
         legend: [
-            { swatch: "#ffffff", border: "#202124", label: "还在等待" },
-            { swatch: "#2ecc71", label: "入度为 0" },
-            { swatch: "#e53935", label: "已经输出" },
+            { swatch: "#2f6bff", label: "还在等待" },
+            { swatch: "#ffe14a", label: "入度为 0" },
+            { swatch: "#ff7a18", label: "已经输出" },
         ],
         hint: "箭头从先点的节点指向后点的节点。如果图里有环，排序会停在还没输出的节点上。",
     },
@@ -270,10 +270,10 @@ export const CATALOG = [
         code: BINARY_CODE,
         run: (values, target) => runBinary(values, target),
         legend: [
-            { swatch: "#2f80ed", label: "数组元素" },
-            { swatch: "#f1c40f", label: "当前关注" },
-            { swatch: "#1f9d55", label: "已经确定" },
-            { swatch: "#c5ced6", label: "范围外" },
+            { swatch: "#2f6bff", label: "数组元素" },
+            { swatch: "#ffe14a", label: "当前关注" },
+            { swatch: "#f4f4f4", label: "已经确定" },
+            { swatch: "#3a3a3a", label: "范围外" },
         ],
         hint: "点数组区域或「随机数据」会重新生成有序数组和目标。目标可以改成数组里没有的数。",
     },
@@ -288,9 +288,9 @@ export const CATALOG = [
         code: WINDOW_CODE,
         run: (values, windowSize) => runWindow(values, windowSize),
         legend: [
-            { swatch: "#2f80ed", label: "数组元素" },
-            { swatch: "#e39b32", label: "当前关注" },
-            { swatch: "#1f9d55", label: "已经确定" },
+            { swatch: "#2f6bff", label: "数组元素" },
+            { swatch: "#ff7a18", label: "当前关注" },
+            { swatch: "#f4f4f4", label: "已经确定" },
         ],
         hint: "窗口长度可以选 3、4 或 5。动画会先加进新的一项，再丢掉左边离开窗口的一项。",
     },
