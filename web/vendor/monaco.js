@@ -22917,9 +22917,63 @@ var EditorCommand = class _EditorCommand extends Command2 {
     return _EditorCommand.runEditorCommand(accessor, args, this.precondition, (accessor2, editor2, args2) => this.runEditorCommand(accessor2, editor2, args2));
   }
 };
+var EditorAction = class _EditorAction extends EditorCommand {
+  static convertOptions(opts) {
+    let menuOpts;
+    if (Array.isArray(opts.menuOpts)) {
+      menuOpts = opts.menuOpts;
+    } else if (opts.menuOpts) {
+      menuOpts = [opts.menuOpts];
+    } else {
+      menuOpts = [];
+    }
+    function withDefaults(item) {
+      if (!item.menuId) {
+        item.menuId = MenuId.EditorContext;
+      }
+      if (!item.title) {
+        item.title = typeof opts.label === "string" ? opts.label : opts.label.value;
+      }
+      item.when = ContextKeyExpr.and(opts.precondition, item.when);
+      return item;
+    }
+    if (Array.isArray(opts.contextMenuOpts)) {
+      menuOpts.push(...opts.contextMenuOpts.map(withDefaults));
+    } else if (opts.contextMenuOpts) {
+      menuOpts.push(withDefaults(opts.contextMenuOpts));
+    }
+    opts.menuOpts = menuOpts;
+    return opts;
+  }
+  constructor(opts) {
+    super(_EditorAction.convertOptions(opts));
+    if (typeof opts.label === "string") {
+      this.label = opts.label;
+      this.alias = opts.alias ?? opts.label;
+    } else {
+      this.label = opts.label.value;
+      this.alias = opts.alias ?? opts.label.original;
+    }
+  }
+  runEditorCommand(accessor, editor2, args) {
+    this.reportTelemetry(accessor, editor2);
+    return this.run(accessor, editor2, args || {});
+  }
+  reportTelemetry(accessor, editor2) {
+    accessor.get(ITelemetryService).publicLog2("editorActionInvoked", { name: this.label, id: this.id });
+  }
+};
 function registerEditorCommand(editorCommand) {
   EditorContributionRegistry.INSTANCE.registerEditorCommand(editorCommand);
   return editorCommand;
+}
+function registerEditorAction(ctor) {
+  const action = new ctor();
+  EditorContributionRegistry.INSTANCE.registerEditorAction(action);
+  return action;
+}
+function registerInstantiatedEditorAction(editorAction) {
+  EditorContributionRegistry.INSTANCE.registerEditorAction(editorAction);
 }
 function registerEditorContribution(id, ctor, instantiation) {
   EditorContributionRegistry.INSTANCE.registerEditorContribution(id, ctor, instantiation);
@@ -68194,12 +68248,12 @@ function createLineBreaks(targetWindow, context, lineNumbers, fontInfo, tabSize,
             wrappedTextIndentLength += charWidth;
           }
         }
-        const indentWidth = Math.ceil(fontInfo.spaceWidth * wrappedTextIndentLength);
-        if (indentWidth + (fullwidthCharacterWidth ?? fontInfo.typicalFullwidthCharacterWidth) > overallWidth) {
+        const indentWidth2 = Math.ceil(fontInfo.spaceWidth * wrappedTextIndentLength);
+        if (indentWidth2 + (fullwidthCharacterWidth ?? fontInfo.typicalFullwidthCharacterWidth) > overallWidth) {
           firstNonWhitespaceIndex$1 = 0;
           wrappedTextIndentLength = 0;
         } else {
-          width2 = overallWidth - indentWidth;
+          width2 = overallWidth - indentWidth2;
         }
       }
     }
@@ -118231,12 +118285,12 @@ var IndexTreeModel = class {
   isCollapsed(location) {
     return this.getTreeNode(location).collapsed;
   }
-  setCollapsed(location, collapsed, recursive) {
+  setCollapsed(location, collapsed2, recursive) {
     const node = this.getTreeNode(location);
-    if (typeof collapsed === "undefined") {
-      collapsed = !node.collapsed;
+    if (typeof collapsed2 === "undefined") {
+      collapsed2 = !node.collapsed;
     }
-    const update = { collapsed, recursive: recursive || false };
+    const update = { collapsed: collapsed2, recursive: recursive || false };
     return this.eventBufferer.bufferEvents(() => this._setCollapseState(location, update));
   }
   _setCollapseState(location, update) {
@@ -120774,37 +120828,37 @@ var ObjectTreeModel = class {
         node = this.nodesByIdentity.get(id);
       }
       if (!node) {
-        let collapsed2;
+        let collapsed3;
         if (typeof treeElement.collapsed === "undefined") {
-          collapsed2 = void 0;
+          collapsed3 = void 0;
         } else if (treeElement.collapsed === ObjectTreeElementCollapseState.Collapsed || treeElement.collapsed === ObjectTreeElementCollapseState.PreserveOrCollapsed) {
-          collapsed2 = true;
+          collapsed3 = true;
         } else if (treeElement.collapsed === ObjectTreeElementCollapseState.Expanded || treeElement.collapsed === ObjectTreeElementCollapseState.PreserveOrExpanded) {
-          collapsed2 = false;
+          collapsed3 = false;
         } else {
-          collapsed2 = Boolean(treeElement.collapsed);
+          collapsed3 = Boolean(treeElement.collapsed);
         }
         return {
           ...treeElement,
           children: this.preserveCollapseState(treeElement.children),
-          collapsed: collapsed2
+          collapsed: collapsed3
         };
       }
       const collapsible = typeof treeElement.collapsible === "boolean" ? treeElement.collapsible : node.collapsible;
-      let collapsed;
+      let collapsed2;
       if (typeof treeElement.collapsed === "undefined" || treeElement.collapsed === ObjectTreeElementCollapseState.PreserveOrCollapsed || treeElement.collapsed === ObjectTreeElementCollapseState.PreserveOrExpanded) {
-        collapsed = node.collapsed;
+        collapsed2 = node.collapsed;
       } else if (treeElement.collapsed === ObjectTreeElementCollapseState.Collapsed) {
-        collapsed = true;
+        collapsed2 = true;
       } else if (treeElement.collapsed === ObjectTreeElementCollapseState.Expanded) {
-        collapsed = false;
+        collapsed2 = false;
       } else {
-        collapsed = Boolean(treeElement.collapsed);
+        collapsed2 = Boolean(treeElement.collapsed);
       }
       return {
         ...treeElement,
         collapsible,
-        collapsed,
+        collapsed: collapsed2,
         children: this.preserveCollapseState(treeElement.children)
       };
     });
@@ -120860,9 +120914,9 @@ var ObjectTreeModel = class {
     const location = this.getElementLocation(element);
     return this.model.isCollapsed(location);
   }
-  setCollapsed(element, collapsed, recursive) {
+  setCollapsed(element, collapsed2, recursive) {
     const location = this.getElementLocation(element);
-    return this.model.setCollapsed(location, collapsed, recursive);
+    return this.model.setCollapsed(location, collapsed2, recursive);
   }
   expandTo(element) {
     const location = this.getElementLocation(element);
@@ -121117,9 +121171,9 @@ var CompressedObjectTreeModel = class {
     const compressedNode = this.getCompressedNode(location);
     return this.model.isCollapsed(compressedNode);
   }
-  setCollapsed(location, collapsed, recursive) {
+  setCollapsed(location, collapsed2, recursive) {
     const compressedNode = this.getCompressedNode(location);
-    return this.model.setCollapsed(compressedNode, collapsed, recursive);
+    return this.model.setCollapsed(compressedNode, collapsed2, recursive);
   }
   expandTo(location) {
     const compressedNode = this.getCompressedNode(location);
@@ -121276,14 +121330,14 @@ var CompressibleObjectTreeModel = class {
   isCollapsible(location) {
     return this.model.isCollapsible(location);
   }
-  setCollapsible(location, collapsed) {
-    return this.model.setCollapsible(location, collapsed);
+  setCollapsible(location, collapsed2) {
+    return this.model.setCollapsible(location, collapsed2);
   }
   isCollapsed(location) {
     return this.model.isCollapsed(location);
   }
-  setCollapsed(location, collapsed, recursive) {
-    return this.model.setCollapsed(location, collapsed, recursive);
+  setCollapsed(location, collapsed2, recursive) {
+    return this.model.setCollapsed(location, collapsed2, recursive);
   }
   expandTo(location) {
     return this.model.expandTo(location);
@@ -122256,20 +122310,20 @@ var AsyncDataTree = class {
         collapsed: !this.tree.hasElement(node) || this.tree.isCollapsed(node)
       };
     }
-    let collapsed;
+    let collapsed2;
     if (viewStateContext && viewStateContext.viewState.expanded && node.id && viewStateContext.viewState.expanded.indexOf(node.id) > -1) {
-      collapsed = false;
+      collapsed2 = false;
     } else if (node.forceExpanded) {
-      collapsed = false;
+      collapsed2 = false;
       node.forceExpanded = false;
     } else {
-      collapsed = node.defaultCollapseState;
+      collapsed2 = node.defaultCollapseState;
     }
     return {
       element: node,
       children: node.hasChildren ? Iterable.map(node.children, (child) => this.asTreeElement(child, viewStateContext)) : [],
       collapsible: node.hasChildren,
-      collapsed
+      collapsed: collapsed2
     };
   }
   processChildren(children) {
@@ -141334,16 +141388,16 @@ var DiffEditorItemTemplate = class DiffEditorItemTemplate2 extends VirtualizedIt
       }));
     }
     this._register(autorun((reader) => {
-      const collapsed = this._collapsed.read(reader);
+      const collapsed2 = this._collapsed.read(reader);
       const item = this._viewModel.read(reader);
       const isBinary = item?.isBinary === true;
       const canOpenDiff = !!(item?.originalUri && item.modifiedUri && this._openBinaryDiffButton);
-      this._elements.editor.style.display = collapsed || isBinary ? "none" : "block";
-      this._elements.binaryFilePlaceholder.style.display = !collapsed && isBinary ? "grid" : "none";
+      this._elements.editor.style.display = collapsed2 || isBinary ? "none" : "block";
+      this._elements.binaryFilePlaceholder.style.display = !collapsed2 && isBinary ? "grid" : "none";
       this._elements.binaryFilePlaceholder.tabIndex = canOpenDiff ? -1 : 0;
       this._elements.binaryFilePlaceholderActions.style.display = canOpenDiff ? "" : "none";
       if (this._variantConfiguration.headerClickToCollapse) {
-        this._elements.header.setAttribute("aria-expanded", String(!collapsed));
+        this._elements.header.setAttribute("aria-expanded", String(!collapsed2));
       }
     }));
     this._register(this.editor.getModifiedEditor().onDidLayoutChange((e) => {
@@ -142144,11 +142198,11 @@ var MultiDiffEditorLogger = class extends Disposable {
       store.add(autorun((reader2) => {
         const changed = [];
         for (const item of state.items.read(reader2)) {
-          const collapsed = item.collapsed.read(reader2);
+          const collapsed2 = item.collapsed.read(reader2);
           const key = item.getKey();
-          if (this._lastLoggedCollapsed.get(key) !== collapsed) {
-            this._lastLoggedCollapsed.set(key, collapsed);
-            changed.push(`${item.getLabel()}=${collapsed}`);
+          if (this._lastLoggedCollapsed.get(key) !== collapsed2) {
+            this._lastLoggedCollapsed.set(key, collapsed2);
+            changed.push(`${item.getLabel()}=${collapsed2}`);
           }
         }
         if (changed.length > 0) {
@@ -144395,6 +144449,2647 @@ if (typeof globalWithAMD.require !== "undefined" && typeof globalWithAMD.require
   });
 }
 
+// node_modules/monaco-editor/esm/vs/editor/contrib/folding/browser/foldingRanges.js
+var foldSourceAbbr = {
+  [
+    0
+    /* FoldSource.provider */
+  ]: " ",
+  [
+    1
+    /* FoldSource.userDefined */
+  ]: "u",
+  [
+    2
+    /* FoldSource.recovered */
+  ]: "r"
+};
+var MAX_FOLDING_REGIONS = 65535;
+var MAX_LINE_NUMBER = 16777215;
+var MASK_INDENT = 4278190080;
+var BitField = class {
+  constructor(size) {
+    const numWords = Math.ceil(size / 32);
+    this._states = new Uint32Array(numWords);
+  }
+  get(index) {
+    const arrayIndex = index / 32 | 0;
+    const bit = index % 32;
+    return (this._states[arrayIndex] & 1 << bit) !== 0;
+  }
+  set(index, newState) {
+    const arrayIndex = index / 32 | 0;
+    const bit = index % 32;
+    const value = this._states[arrayIndex];
+    if (newState) {
+      this._states[arrayIndex] = value | 1 << bit;
+    } else {
+      this._states[arrayIndex] = value & ~(1 << bit);
+    }
+  }
+};
+var FoldingRegions = class _FoldingRegions {
+  constructor(startIndexes, endIndexes, types) {
+    if (startIndexes.length !== endIndexes.length || startIndexes.length > MAX_FOLDING_REGIONS) {
+      throw new Error("invalid startIndexes or endIndexes size");
+    }
+    this._startIndexes = startIndexes;
+    this._endIndexes = endIndexes;
+    this._collapseStates = new BitField(startIndexes.length);
+    this._userDefinedStates = new BitField(startIndexes.length);
+    this._recoveredStates = new BitField(startIndexes.length);
+    this._types = types;
+    this._parentsComputed = false;
+  }
+  ensureParentIndices() {
+    if (!this._parentsComputed) {
+      this._parentsComputed = true;
+      const parentIndexes = [];
+      const isInsideLast = (startLineNumber, endLineNumber) => {
+        const index = parentIndexes[parentIndexes.length - 1];
+        return this.getStartLineNumber(index) <= startLineNumber && this.getEndLineNumber(index) >= endLineNumber;
+      };
+      for (let i = 0, len = this._startIndexes.length; i < len; i++) {
+        const startLineNumber = this._startIndexes[i];
+        const endLineNumber = this._endIndexes[i];
+        if (startLineNumber > MAX_LINE_NUMBER || endLineNumber > MAX_LINE_NUMBER) {
+          throw new Error("startLineNumber or endLineNumber must not exceed " + MAX_LINE_NUMBER);
+        }
+        while (parentIndexes.length > 0 && !isInsideLast(startLineNumber, endLineNumber)) {
+          parentIndexes.pop();
+        }
+        const parentIndex = parentIndexes.length > 0 ? parentIndexes[parentIndexes.length - 1] : -1;
+        parentIndexes.push(i);
+        this._startIndexes[i] = startLineNumber + ((parentIndex & 255) << 24);
+        this._endIndexes[i] = endLineNumber + ((parentIndex & 65280) << 16);
+      }
+    }
+  }
+  get length() {
+    return this._startIndexes.length;
+  }
+  getStartLineNumber(index) {
+    return this._startIndexes[index] & MAX_LINE_NUMBER;
+  }
+  getEndLineNumber(index) {
+    return this._endIndexes[index] & MAX_LINE_NUMBER;
+  }
+  getType(index) {
+    return this._types ? this._types[index] : void 0;
+  }
+  hasTypes() {
+    return !!this._types;
+  }
+  isCollapsed(index) {
+    return this._collapseStates.get(index);
+  }
+  setCollapsed(index, newState) {
+    this._collapseStates.set(index, newState);
+  }
+  isUserDefined(index) {
+    return this._userDefinedStates.get(index);
+  }
+  setUserDefined(index, newState) {
+    return this._userDefinedStates.set(index, newState);
+  }
+  isRecovered(index) {
+    return this._recoveredStates.get(index);
+  }
+  setRecovered(index, newState) {
+    return this._recoveredStates.set(index, newState);
+  }
+  getSource(index) {
+    if (this.isUserDefined(index)) {
+      return 1;
+    } else if (this.isRecovered(index)) {
+      return 2;
+    }
+    return 0;
+  }
+  setSource(index, source) {
+    if (source === 1) {
+      this.setUserDefined(index, true);
+      this.setRecovered(index, false);
+    } else if (source === 2) {
+      this.setUserDefined(index, false);
+      this.setRecovered(index, true);
+    } else {
+      this.setUserDefined(index, false);
+      this.setRecovered(index, false);
+    }
+  }
+  setCollapsedAllOfType(type, newState) {
+    let hasChanged = false;
+    if (this._types) {
+      for (let i = 0; i < this._types.length; i++) {
+        if (this._types[i] === type) {
+          this.setCollapsed(i, newState);
+          hasChanged = true;
+        }
+      }
+    }
+    return hasChanged;
+  }
+  toRegion(index) {
+    return new FoldingRegion(this, index);
+  }
+  getParentIndex(index) {
+    this.ensureParentIndices();
+    const parent = ((this._startIndexes[index] & MASK_INDENT) >>> 24) + ((this._endIndexes[index] & MASK_INDENT) >>> 16);
+    if (parent === MAX_FOLDING_REGIONS) {
+      return -1;
+    }
+    return parent;
+  }
+  contains(index, line) {
+    return this.getStartLineNumber(index) <= line && this.getEndLineNumber(index) >= line;
+  }
+  findIndex(line) {
+    let low = 0, high = this._startIndexes.length;
+    if (high === 0) {
+      return -1;
+    }
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (line < this.getStartLineNumber(mid)) {
+        high = mid;
+      } else {
+        low = mid + 1;
+      }
+    }
+    return low - 1;
+  }
+  findRange(line) {
+    let index = this.findIndex(line);
+    if (index >= 0) {
+      const endLineNumber = this.getEndLineNumber(index);
+      if (endLineNumber >= line) {
+        return index;
+      }
+      index = this.getParentIndex(index);
+      while (index !== -1) {
+        if (this.contains(index, line)) {
+          return index;
+        }
+        index = this.getParentIndex(index);
+      }
+    }
+    return -1;
+  }
+  toString() {
+    const res = [];
+    for (let i = 0; i < this.length; i++) {
+      res[i] = `[${foldSourceAbbr[this.getSource(i)]}${this.isCollapsed(i) ? "+" : "-"}] ${this.getStartLineNumber(i)}/${this.getEndLineNumber(i)}`;
+    }
+    return res.join(", ");
+  }
+  toFoldRange(index) {
+    return {
+      startLineNumber: this._startIndexes[index] & MAX_LINE_NUMBER,
+      endLineNumber: this._endIndexes[index] & MAX_LINE_NUMBER,
+      type: this._types ? this._types[index] : void 0,
+      isCollapsed: this.isCollapsed(index),
+      source: this.getSource(index)
+    };
+  }
+  static fromFoldRanges(ranges) {
+    const rangesLength = ranges.length;
+    const startIndexes = new Uint32Array(rangesLength);
+    const endIndexes = new Uint32Array(rangesLength);
+    let types = [];
+    let gotTypes = false;
+    for (let i = 0; i < rangesLength; i++) {
+      const range2 = ranges[i];
+      startIndexes[i] = range2.startLineNumber;
+      endIndexes[i] = range2.endLineNumber;
+      types.push(range2.type);
+      if (range2.type) {
+        gotTypes = true;
+      }
+    }
+    if (!gotTypes) {
+      types = void 0;
+    }
+    const regions = new _FoldingRegions(startIndexes, endIndexes, types);
+    for (let i = 0; i < rangesLength; i++) {
+      if (ranges[i].isCollapsed) {
+        regions.setCollapsed(i, true);
+      }
+      regions.setSource(i, ranges[i].source);
+    }
+    return regions;
+  }
+  /**
+   * Two inputs, each a FoldingRegions or a FoldRange[], are merged.
+   * Each input must be pre-sorted on startLineNumber.
+   * The first list is assumed to always include all regions currently defined by range providers.
+   * The second list only contains the previously collapsed and all manual ranges.
+   * If the line position matches, the range of the new range is taken, and the range is no longer manual
+   * When an entry in one list overlaps an entry in the other, the second list's entry "wins" and
+   * overlapping entries in the first list are discarded.
+   * Invalid entries are discarded. An entry is invalid if:
+   * 		the start and end line numbers aren't a valid range of line numbers,
+   * 		it is out of sequence or has the same start line as a preceding entry,
+   * 		it overlaps a preceding entry and is not fully contained by that entry.
+   */
+  static sanitizeAndMerge(rangesA, rangesB, maxLineNumber, selection) {
+    maxLineNumber = maxLineNumber ?? Number.MAX_VALUE;
+    const getIndexedFunction = (r, limit) => {
+      return Array.isArray(r) ? ((i) => {
+        return i < limit ? r[i] : void 0;
+      }) : ((i) => {
+        return i < limit ? r.toFoldRange(i) : void 0;
+      });
+    };
+    const getA = getIndexedFunction(rangesA, rangesA.length);
+    const getB = getIndexedFunction(rangesB, rangesB.length);
+    let indexA = 0;
+    let indexB = 0;
+    let nextA = getA(0);
+    let nextB = getB(0);
+    const stackedRanges = [];
+    let topStackedRange;
+    let prevLineNumber = 0;
+    const resultRanges = [];
+    while (nextA || nextB) {
+      let useRange = void 0;
+      if (nextB && (!nextA || nextA.startLineNumber >= nextB.startLineNumber)) {
+        if (nextA && nextA.startLineNumber === nextB.startLineNumber) {
+          if (nextB.source === 1) {
+            useRange = nextB;
+          } else {
+            useRange = nextA;
+            useRange.isCollapsed = nextB.isCollapsed && (nextA.endLineNumber === nextB.endLineNumber || !selection?.startsInside(nextA.startLineNumber + 1, nextA.endLineNumber + 1));
+            useRange.source = 0;
+          }
+          nextA = getA(++indexA);
+        } else {
+          useRange = nextB;
+          if (nextB.isCollapsed && nextB.source === 0) {
+            useRange.source = 2;
+          }
+        }
+        nextB = getB(++indexB);
+      } else {
+        let scanIndex = indexB;
+        let prescanB = nextB;
+        while (true) {
+          if (!prescanB || prescanB.startLineNumber > nextA.endLineNumber) {
+            useRange = nextA;
+            break;
+          }
+          if (prescanB.source === 1 && prescanB.endLineNumber > nextA.endLineNumber) {
+            break;
+          }
+          prescanB = getB(++scanIndex);
+        }
+        nextA = getA(++indexA);
+      }
+      if (useRange) {
+        while (topStackedRange && topStackedRange.endLineNumber < useRange.startLineNumber) {
+          topStackedRange = stackedRanges.pop();
+        }
+        if (useRange.endLineNumber > useRange.startLineNumber && useRange.startLineNumber > prevLineNumber && useRange.endLineNumber <= maxLineNumber && (!topStackedRange || topStackedRange.endLineNumber >= useRange.endLineNumber)) {
+          resultRanges.push(useRange);
+          prevLineNumber = useRange.startLineNumber;
+          if (topStackedRange) {
+            stackedRanges.push(topStackedRange);
+          }
+          topStackedRange = useRange;
+        }
+      }
+    }
+    return resultRanges;
+  }
+};
+var FoldingRegion = class {
+  constructor(ranges, index) {
+    this.ranges = ranges;
+    this.index = index;
+  }
+  get startLineNumber() {
+    return this.ranges.getStartLineNumber(this.index);
+  }
+  get endLineNumber() {
+    return this.ranges.getEndLineNumber(this.index);
+  }
+  get regionIndex() {
+    return this.index;
+  }
+  get parentIndex() {
+    return this.ranges.getParentIndex(this.index);
+  }
+  get isCollapsed() {
+    return this.ranges.isCollapsed(this.index);
+  }
+  containedBy(range2) {
+    return range2.startLineNumber <= this.startLineNumber && range2.endLineNumber >= this.endLineNumber;
+  }
+  containsLine(lineNumber) {
+    return this.startLineNumber <= lineNumber && lineNumber <= this.endLineNumber;
+  }
+};
+
+// node_modules/monaco-editor/esm/vs/editor/contrib/folding/browser/foldingModel.js
+var FoldingModel = class {
+  get regions() {
+    return this._regions;
+  }
+  get textModel() {
+    return this._textModel;
+  }
+  constructor(textModel, decorationProvider) {
+    this._updateEventEmitter = new Emitter();
+    this.onDidChange = this._updateEventEmitter.event;
+    this._textModel = textModel;
+    this._decorationProvider = decorationProvider;
+    this._regions = new FoldingRegions(new Uint32Array(0), new Uint32Array(0));
+    this._editorDecorationIds = [];
+  }
+  toggleCollapseState(toggledRegions) {
+    if (!toggledRegions.length) {
+      return;
+    }
+    toggledRegions = toggledRegions.sort((r1, r2) => r1.regionIndex - r2.regionIndex);
+    const processed = {};
+    this._decorationProvider.changeDecorations((accessor) => {
+      let k = 0;
+      let dirtyRegionEndLine = -1;
+      let lastHiddenLine = -1;
+      const updateDecorationsUntil = (index) => {
+        while (k < index) {
+          const endLineNumber = this._regions.getEndLineNumber(k);
+          const isCollapsed = this._regions.isCollapsed(k);
+          if (endLineNumber <= dirtyRegionEndLine) {
+            const isManual = this.regions.getSource(k) !== 0;
+            accessor.changeDecorationOptions(this._editorDecorationIds[k], this._decorationProvider.getDecorationOption(isCollapsed, endLineNumber <= lastHiddenLine, isManual));
+          }
+          if (isCollapsed && endLineNumber > lastHiddenLine) {
+            lastHiddenLine = endLineNumber;
+          }
+          k++;
+        }
+      };
+      for (const region of toggledRegions) {
+        const index = region.regionIndex;
+        const editorDecorationId = this._editorDecorationIds[index];
+        if (editorDecorationId && !processed[editorDecorationId]) {
+          processed[editorDecorationId] = true;
+          updateDecorationsUntil(index);
+          const newCollapseState = !this._regions.isCollapsed(index);
+          this._regions.setCollapsed(index, newCollapseState);
+          dirtyRegionEndLine = Math.max(dirtyRegionEndLine, this._regions.getEndLineNumber(index));
+        }
+      }
+      updateDecorationsUntil(this._regions.length);
+    });
+    this._updateEventEmitter.fire({ model: this, collapseStateChanged: toggledRegions });
+  }
+  removeManualRanges(ranges) {
+    const rangeIndexesToRemove = /* @__PURE__ */ new Set();
+    let removeAll = false;
+    for (const range2 of ranges) {
+      if (Range.isEmpty(range2)) {
+        let index = this._regions.findRange(range2.startLineNumber);
+        while (index !== -1 && this._regions.getSource(index) === 0) {
+          index = this._regions.getParentIndex(index);
+        }
+        if (index === -1) {
+          removeAll = true;
+        } else {
+          rangeIndexesToRemove.add(index);
+        }
+      }
+    }
+    const newFoldingRanges = new Array();
+    const intersectsSelection = (foldRange) => {
+      for (const range2 of ranges) {
+        if (!Range.isEmpty(range2) && !(range2.startLineNumber > foldRange.endLineNumber || foldRange.startLineNumber > range2.endLineNumber)) {
+          return true;
+        }
+      }
+      return false;
+    };
+    for (let i = 0; i < this._regions.length; i++) {
+      const foldRange = this._regions.toFoldRange(i);
+      if (foldRange.source === 0 || !removeAll && !rangeIndexesToRemove.has(i) && !intersectsSelection(foldRange)) {
+        newFoldingRanges.push(foldRange);
+      }
+    }
+    this.updatePost(FoldingRegions.fromFoldRanges(newFoldingRanges));
+  }
+  update(newRegions, selection) {
+    const foldedOrManualRanges = this._currentFoldedOrManualRanges(selection);
+    const newRanges = FoldingRegions.sanitizeAndMerge(newRegions, foldedOrManualRanges, this._textModel.getLineCount(), selection);
+    this.updatePost(FoldingRegions.fromFoldRanges(newRanges));
+  }
+  updatePost(newRegions) {
+    const newEditorDecorations = [];
+    let lastHiddenLine = -1;
+    for (let index = 0, limit = newRegions.length; index < limit; index++) {
+      const startLineNumber = newRegions.getStartLineNumber(index);
+      const endLineNumber = newRegions.getEndLineNumber(index);
+      const isCollapsed = newRegions.isCollapsed(index);
+      const isManual = newRegions.getSource(index) !== 0;
+      const decorationRange = {
+        startLineNumber,
+        startColumn: this._textModel.getLineMaxColumn(startLineNumber),
+        endLineNumber,
+        endColumn: this._textModel.getLineMaxColumn(endLineNumber) + 1
+      };
+      newEditorDecorations.push({ range: decorationRange, options: this._decorationProvider.getDecorationOption(isCollapsed, endLineNumber <= lastHiddenLine, isManual) });
+      if (isCollapsed && endLineNumber > lastHiddenLine) {
+        lastHiddenLine = endLineNumber;
+      }
+    }
+    this._decorationProvider.changeDecorations((accessor) => this._editorDecorationIds = accessor.deltaDecorations(this._editorDecorationIds, newEditorDecorations));
+    this._regions = newRegions;
+    this._updateEventEmitter.fire({ model: this });
+  }
+  _currentFoldedOrManualRanges(selection) {
+    const foldedRanges = [];
+    for (let i = 0, limit = this._regions.length; i < limit; i++) {
+      let isCollapsed = this.regions.isCollapsed(i);
+      const source = this.regions.getSource(i);
+      if (isCollapsed || source !== 0) {
+        const foldRange = this._regions.toFoldRange(i);
+        const decRange = this._textModel.getDecorationRange(this._editorDecorationIds[i]);
+        if (decRange) {
+          if (isCollapsed && selection?.startsInside(decRange.startLineNumber + 1, decRange.endLineNumber)) {
+            isCollapsed = false;
+          }
+          foldedRanges.push({
+            startLineNumber: decRange.startLineNumber,
+            endLineNumber: decRange.endLineNumber,
+            type: foldRange.type,
+            isCollapsed,
+            source
+          });
+        }
+      }
+    }
+    return foldedRanges;
+  }
+  /**
+   * Collapse state memento, for persistence only
+   */
+  getMemento() {
+    const foldedOrManualRanges = this._currentFoldedOrManualRanges();
+    const result = [];
+    const maxLineNumber = this._textModel.getLineCount();
+    for (let i = 0, limit = foldedOrManualRanges.length; i < limit; i++) {
+      const range2 = foldedOrManualRanges[i];
+      if (range2.startLineNumber >= range2.endLineNumber || range2.startLineNumber < 1 || range2.endLineNumber > maxLineNumber) {
+        continue;
+      }
+      const checksum = this._getLinesChecksum(range2.startLineNumber + 1, range2.endLineNumber);
+      result.push({
+        startLineNumber: range2.startLineNumber,
+        endLineNumber: range2.endLineNumber,
+        isCollapsed: range2.isCollapsed,
+        source: range2.source,
+        checksum
+      });
+    }
+    return result.length > 0 ? result : void 0;
+  }
+  /**
+   * Apply persisted state, for persistence only
+   */
+  applyMemento(state) {
+    if (!Array.isArray(state)) {
+      return;
+    }
+    const rangesToRestore = [];
+    const maxLineNumber = this._textModel.getLineCount();
+    for (const range2 of state) {
+      if (range2.startLineNumber >= range2.endLineNumber || range2.startLineNumber < 1 || range2.endLineNumber > maxLineNumber) {
+        continue;
+      }
+      const checksum = this._getLinesChecksum(range2.startLineNumber + 1, range2.endLineNumber);
+      if (!range2.checksum || checksum === range2.checksum) {
+        rangesToRestore.push({
+          startLineNumber: range2.startLineNumber,
+          endLineNumber: range2.endLineNumber,
+          type: void 0,
+          isCollapsed: range2.isCollapsed ?? true,
+          source: range2.source ?? 0
+          /* FoldSource.provider */
+        });
+      }
+    }
+    const newRanges = FoldingRegions.sanitizeAndMerge(this._regions, rangesToRestore, maxLineNumber);
+    this.updatePost(FoldingRegions.fromFoldRanges(newRanges));
+  }
+  _getLinesChecksum(lineNumber1, lineNumber2) {
+    const h2 = hash(this._textModel.getLineContent(lineNumber1) + this._textModel.getLineContent(lineNumber2));
+    return h2 % 1e6;
+  }
+  dispose() {
+    this._decorationProvider.removeDecorations(this._editorDecorationIds);
+    this._updateEventEmitter.dispose();
+  }
+  getAllRegionsAtLine(lineNumber, filter) {
+    const result = [];
+    if (this._regions) {
+      let index = this._regions.findRange(lineNumber);
+      let level = 1;
+      while (index >= 0) {
+        const current = this._regions.toRegion(index);
+        if (!filter || filter(current, level)) {
+          result.push(current);
+        }
+        level++;
+        index = current.parentIndex;
+      }
+    }
+    return result;
+  }
+  getRegionAtLine(lineNumber) {
+    if (this._regions) {
+      const index = this._regions.findRange(lineNumber);
+      if (index >= 0) {
+        return this._regions.toRegion(index);
+      }
+    }
+    return null;
+  }
+  getRegionsInside(region, filter) {
+    const result = [];
+    const index = region ? region.regionIndex + 1 : 0;
+    const endLineNumber = region ? region.endLineNumber : Number.MAX_VALUE;
+    if (filter && filter.length === 2) {
+      const levelStack = [];
+      for (let i = index, len = this._regions.length; i < len; i++) {
+        const current = this._regions.toRegion(i);
+        if (this._regions.getStartLineNumber(i) < endLineNumber) {
+          while (levelStack.length > 0 && !current.containedBy(levelStack[levelStack.length - 1])) {
+            levelStack.pop();
+          }
+          levelStack.push(current);
+          if (filter(current, levelStack.length)) {
+            result.push(current);
+          }
+        } else {
+          break;
+        }
+      }
+    } else {
+      for (let i = index, len = this._regions.length; i < len; i++) {
+        const current = this._regions.toRegion(i);
+        if (this._regions.getStartLineNumber(i) < endLineNumber) {
+          if (!filter || filter(current)) {
+            result.push(current);
+          }
+        } else {
+          break;
+        }
+      }
+    }
+    return result;
+  }
+};
+function toggleCollapseState(foldingModel, levels, lineNumbers) {
+  const toToggle = [];
+  for (const lineNumber of lineNumbers) {
+    const region = foldingModel.getRegionAtLine(lineNumber);
+    if (region) {
+      const doCollapse = !region.isCollapsed;
+      toToggle.push(region);
+      if (levels > 1) {
+        const regionsInside = foldingModel.getRegionsInside(region, (r, level) => r.isCollapsed !== doCollapse && level < levels);
+        toToggle.push(...regionsInside);
+      }
+    }
+  }
+  foldingModel.toggleCollapseState(toToggle);
+}
+function setCollapseStateLevelsDown(foldingModel, doCollapse, levels = Number.MAX_VALUE, lineNumbers) {
+  const toToggle = [];
+  if (lineNumbers && lineNumbers.length > 0) {
+    for (const lineNumber of lineNumbers) {
+      const region = foldingModel.getRegionAtLine(lineNumber);
+      if (region) {
+        if (region.isCollapsed !== doCollapse) {
+          toToggle.push(region);
+        }
+        if (levels > 1) {
+          const regionsInside = foldingModel.getRegionsInside(region, (r, level) => r.isCollapsed !== doCollapse && level < levels);
+          toToggle.push(...regionsInside);
+        }
+      }
+    }
+  } else {
+    const regionsInside = foldingModel.getRegionsInside(null, (r, level) => r.isCollapsed !== doCollapse && level < levels);
+    toToggle.push(...regionsInside);
+  }
+  foldingModel.toggleCollapseState(toToggle);
+}
+function setCollapseStateLevelsUp(foldingModel, doCollapse, levels, lineNumbers) {
+  const toToggle = [];
+  for (const lineNumber of lineNumbers) {
+    const regions = foldingModel.getAllRegionsAtLine(lineNumber, (region, level) => region.isCollapsed !== doCollapse && level <= levels);
+    toToggle.push(...regions);
+  }
+  foldingModel.toggleCollapseState(toToggle);
+}
+function setCollapseStateUp(foldingModel, doCollapse, lineNumbers) {
+  const toToggle = [];
+  for (const lineNumber of lineNumbers) {
+    const regions = foldingModel.getAllRegionsAtLine(lineNumber, (region) => region.isCollapsed !== doCollapse);
+    if (regions.length > 0) {
+      toToggle.push(regions[0]);
+    }
+  }
+  foldingModel.toggleCollapseState(toToggle);
+}
+function setCollapseStateAtLevel(foldingModel, foldLevel, doCollapse, blockedLineNumbers) {
+  const filter = (region, level) => level === foldLevel && region.isCollapsed !== doCollapse && !blockedLineNumbers.some((line) => region.containsLine(line));
+  const toToggle = foldingModel.getRegionsInside(null, filter);
+  foldingModel.toggleCollapseState(toToggle);
+}
+function setCollapseStateForRest(foldingModel, doCollapse, blockedLineNumbers) {
+  const filteredRegions = [];
+  for (const lineNumber of blockedLineNumbers) {
+    const regions = foldingModel.getAllRegionsAtLine(lineNumber, void 0);
+    if (regions.length > 0) {
+      filteredRegions.push(regions[0]);
+    }
+  }
+  const filter = (region) => filteredRegions.every((filteredRegion) => !filteredRegion.containedBy(region) && !region.containedBy(filteredRegion)) && region.isCollapsed !== doCollapse;
+  const toToggle = foldingModel.getRegionsInside(null, filter);
+  foldingModel.toggleCollapseState(toToggle);
+}
+function setCollapseStateForMatchingLines(foldingModel, regExp, doCollapse) {
+  const editorModel = foldingModel.textModel;
+  const regions = foldingModel.regions;
+  const toToggle = [];
+  for (let i = regions.length - 1; i >= 0; i--) {
+    if (doCollapse !== regions.isCollapsed(i)) {
+      const startLineNumber = regions.getStartLineNumber(i);
+      if (regExp.test(editorModel.getLineContent(startLineNumber))) {
+        toToggle.push(regions.toRegion(i));
+      }
+    }
+  }
+  foldingModel.toggleCollapseState(toToggle);
+}
+function setCollapseStateForType(foldingModel, type, doCollapse) {
+  const regions = foldingModel.regions;
+  const toToggle = [];
+  for (let i = regions.length - 1; i >= 0; i--) {
+    if (doCollapse !== regions.isCollapsed(i) && type === regions.getType(i)) {
+      toToggle.push(regions.toRegion(i));
+    }
+  }
+  foldingModel.toggleCollapseState(toToggle);
+}
+function getParentFoldLine(lineNumber, foldingModel) {
+  let startLineNumber = null;
+  const foldingRegion = foldingModel.getRegionAtLine(lineNumber);
+  if (foldingRegion !== null) {
+    startLineNumber = foldingRegion.startLineNumber;
+    if (lineNumber === startLineNumber) {
+      const parentFoldingIdx = foldingRegion.parentIndex;
+      if (parentFoldingIdx !== -1) {
+        startLineNumber = foldingModel.regions.getStartLineNumber(parentFoldingIdx);
+      } else {
+        startLineNumber = null;
+      }
+    }
+  }
+  return startLineNumber;
+}
+function getPreviousFoldLine(lineNumber, foldingModel) {
+  let foldingRegion = foldingModel.getRegionAtLine(lineNumber);
+  if (foldingRegion !== null && foldingRegion.startLineNumber === lineNumber) {
+    if (lineNumber !== foldingRegion.startLineNumber) {
+      return foldingRegion.startLineNumber;
+    } else {
+      const expectedParentIndex = foldingRegion.parentIndex;
+      let minLineNumber = 0;
+      if (expectedParentIndex !== -1) {
+        minLineNumber = foldingModel.regions.getStartLineNumber(foldingRegion.parentIndex);
+      }
+      while (foldingRegion !== null) {
+        if (foldingRegion.regionIndex > 0) {
+          foldingRegion = foldingModel.regions.toRegion(foldingRegion.regionIndex - 1);
+          if (foldingRegion.startLineNumber <= minLineNumber) {
+            return null;
+          } else if (foldingRegion.parentIndex === expectedParentIndex) {
+            return foldingRegion.startLineNumber;
+          }
+        } else {
+          return null;
+        }
+      }
+    }
+  } else {
+    if (foldingModel.regions.length > 0) {
+      foldingRegion = foldingModel.regions.toRegion(foldingModel.regions.length - 1);
+      while (foldingRegion !== null) {
+        if (foldingRegion.startLineNumber < lineNumber) {
+          return foldingRegion.startLineNumber;
+        }
+        if (foldingRegion.regionIndex > 0) {
+          foldingRegion = foldingModel.regions.toRegion(foldingRegion.regionIndex - 1);
+        } else {
+          foldingRegion = null;
+        }
+      }
+    }
+  }
+  return null;
+}
+function getNextFoldLine(lineNumber, foldingModel) {
+  let foldingRegion = foldingModel.getRegionAtLine(lineNumber);
+  if (foldingRegion !== null && foldingRegion.startLineNumber === lineNumber) {
+    const expectedParentIndex = foldingRegion.parentIndex;
+    let maxLineNumber = 0;
+    if (expectedParentIndex !== -1) {
+      maxLineNumber = foldingModel.regions.getEndLineNumber(foldingRegion.parentIndex);
+    } else if (foldingModel.regions.length === 0) {
+      return null;
+    } else {
+      maxLineNumber = foldingModel.regions.getEndLineNumber(foldingModel.regions.length - 1);
+    }
+    while (foldingRegion !== null) {
+      if (foldingRegion.regionIndex < foldingModel.regions.length) {
+        foldingRegion = foldingModel.regions.toRegion(foldingRegion.regionIndex + 1);
+        if (foldingRegion.startLineNumber >= maxLineNumber) {
+          return null;
+        } else if (foldingRegion.parentIndex === expectedParentIndex) {
+          return foldingRegion.startLineNumber;
+        }
+      } else {
+        return null;
+      }
+    }
+  } else {
+    if (foldingModel.regions.length > 0) {
+      foldingRegion = foldingModel.regions.toRegion(0);
+      while (foldingRegion !== null) {
+        if (foldingRegion.startLineNumber > lineNumber) {
+          return foldingRegion.startLineNumber;
+        }
+        if (foldingRegion.regionIndex < foldingModel.regions.length) {
+          foldingRegion = foldingModel.regions.toRegion(foldingRegion.regionIndex + 1);
+        } else {
+          foldingRegion = null;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+// node_modules/monaco-editor/esm/vs/editor/contrib/folding/browser/hiddenRangeModel.js
+var HiddenRangeModel = class {
+  get onDidChange() {
+    return this._updateEventEmitter.event;
+  }
+  get hiddenRanges() {
+    return this._hiddenRanges;
+  }
+  constructor(model) {
+    this._updateEventEmitter = new Emitter();
+    this._hasLineChanges = false;
+    this._foldingModel = model;
+    this._foldingModelListener = model.onDidChange((_) => this.updateHiddenRanges());
+    this._hiddenRanges = [];
+    if (model.regions.length) {
+      this.updateHiddenRanges();
+    }
+  }
+  notifyChangeModelContent(e) {
+    if (this._hiddenRanges.length && !this._hasLineChanges) {
+      this._hasLineChanges = e.changes.some((change) => {
+        return change.range.endLineNumber !== change.range.startLineNumber || countEOL(change.text)[0] !== 0;
+      });
+    }
+  }
+  updateHiddenRanges() {
+    let updateHiddenAreas = false;
+    const newHiddenAreas = [];
+    let i = 0;
+    let k = 0;
+    let lastCollapsedStart = Number.MAX_VALUE;
+    let lastCollapsedEnd = -1;
+    const ranges = this._foldingModel.regions;
+    for (; i < ranges.length; i++) {
+      if (!ranges.isCollapsed(i)) {
+        continue;
+      }
+      const startLineNumber = ranges.getStartLineNumber(i) + 1;
+      const endLineNumber = ranges.getEndLineNumber(i);
+      if (lastCollapsedStart <= startLineNumber && endLineNumber <= lastCollapsedEnd) {
+        continue;
+      }
+      if (!updateHiddenAreas && k < this._hiddenRanges.length && this._hiddenRanges[k].startLineNumber === startLineNumber && this._hiddenRanges[k].endLineNumber === endLineNumber) {
+        newHiddenAreas.push(this._hiddenRanges[k]);
+        k++;
+      } else {
+        updateHiddenAreas = true;
+        newHiddenAreas.push(new Range(startLineNumber, 1, endLineNumber, 1));
+      }
+      lastCollapsedStart = startLineNumber;
+      lastCollapsedEnd = endLineNumber;
+    }
+    if (this._hasLineChanges || updateHiddenAreas || k < this._hiddenRanges.length) {
+      this.applyHiddenRanges(newHiddenAreas);
+    }
+  }
+  applyHiddenRanges(newHiddenAreas) {
+    this._hiddenRanges = newHiddenAreas;
+    this._hasLineChanges = false;
+    this._updateEventEmitter.fire(newHiddenAreas);
+  }
+  hasRanges() {
+    return this._hiddenRanges.length > 0;
+  }
+  isHidden(line) {
+    return findRange(this._hiddenRanges, line) !== null;
+  }
+  adjustSelections(selections) {
+    let hasChanges = false;
+    const editorModel = this._foldingModel.textModel;
+    let lastRange = null;
+    const adjustLine = (line) => {
+      if (!lastRange || !isInside(line, lastRange)) {
+        lastRange = findRange(this._hiddenRanges, line);
+      }
+      if (lastRange) {
+        return lastRange.startLineNumber - 1;
+      }
+      return null;
+    };
+    for (let i = 0, len = selections.length; i < len; i++) {
+      let selection = selections[i];
+      const adjustedStartLine = adjustLine(selection.startLineNumber);
+      if (adjustedStartLine) {
+        selection = selection.setStartPosition(adjustedStartLine, editorModel.getLineMaxColumn(adjustedStartLine));
+        hasChanges = true;
+      }
+      const adjustedEndLine = adjustLine(selection.endLineNumber);
+      if (adjustedEndLine) {
+        selection = selection.setEndPosition(adjustedEndLine, editorModel.getLineMaxColumn(adjustedEndLine));
+        hasChanges = true;
+      }
+      selections[i] = selection;
+    }
+    return hasChanges;
+  }
+  dispose() {
+    if (this.hiddenRanges.length > 0) {
+      this._hiddenRanges = [];
+      this._updateEventEmitter.fire(this._hiddenRanges);
+    }
+    if (this._foldingModelListener) {
+      this._foldingModelListener.dispose();
+      this._foldingModelListener = null;
+    }
+    this._updateEventEmitter.dispose();
+  }
+};
+function isInside(line, range2) {
+  return line >= range2.startLineNumber && line <= range2.endLineNumber;
+}
+function findRange(ranges, line) {
+  const i = findFirstIdxMonotonousOrArrLen(ranges, (r) => line < r.startLineNumber) - 1;
+  if (i >= 0 && ranges[i].endLineNumber >= line) {
+    return ranges[i];
+  }
+  return null;
+}
+
+// node_modules/monaco-editor/esm/vs/editor/contrib/folding/browser/indentRangeProvider.js
+var MAX_FOLDING_REGIONS_FOR_INDENT_DEFAULT = 5e3;
+var ID_INDENT_PROVIDER = "indent";
+var IndentRangeProvider = class {
+  constructor(editorModel, languageConfigurationService, foldingRangesLimit) {
+    this.editorModel = editorModel;
+    this.languageConfigurationService = languageConfigurationService;
+    this.foldingRangesLimit = foldingRangesLimit;
+    this.id = ID_INDENT_PROVIDER;
+  }
+  dispose() {
+  }
+  compute(cancelationToken) {
+    const foldingRules = this.languageConfigurationService.getLanguageConfiguration(this.editorModel.getLanguageId()).foldingRules;
+    const offSide = foldingRules && !!foldingRules.offSide;
+    const markers = foldingRules && foldingRules.markers;
+    return Promise.resolve(computeRanges(this.editorModel, offSide, markers, this.foldingRangesLimit));
+  }
+};
+var RangesCollector = class {
+  constructor(foldingRangesLimit) {
+    this._startIndexes = [];
+    this._endIndexes = [];
+    this._indentOccurrences = [];
+    this._length = 0;
+    this._foldingRangesLimit = foldingRangesLimit;
+  }
+  insertFirst(startLineNumber, endLineNumber, indent) {
+    if (startLineNumber > MAX_LINE_NUMBER || endLineNumber > MAX_LINE_NUMBER) {
+      return;
+    }
+    const index = this._length;
+    this._startIndexes[index] = startLineNumber;
+    this._endIndexes[index] = endLineNumber;
+    this._length++;
+    if (indent < 1e3) {
+      this._indentOccurrences[indent] = (this._indentOccurrences[indent] || 0) + 1;
+    }
+  }
+  toIndentRanges(model) {
+    const limit = this._foldingRangesLimit.limit;
+    if (this._length <= limit) {
+      this._foldingRangesLimit.update(this._length, false);
+      const startIndexes = new Uint32Array(this._length);
+      const endIndexes = new Uint32Array(this._length);
+      for (let i = this._length - 1, k = 0; i >= 0; i--, k++) {
+        startIndexes[k] = this._startIndexes[i];
+        endIndexes[k] = this._endIndexes[i];
+      }
+      return new FoldingRegions(startIndexes, endIndexes);
+    } else {
+      this._foldingRangesLimit.update(this._length, limit);
+      let entries2 = 0;
+      let maxIndent = this._indentOccurrences.length;
+      for (let i = 0; i < this._indentOccurrences.length; i++) {
+        const n2 = this._indentOccurrences[i];
+        if (n2) {
+          if (n2 + entries2 > limit) {
+            maxIndent = i;
+            break;
+          }
+          entries2 += n2;
+        }
+      }
+      const tabSize = model.getOptions().tabSize;
+      const startIndexes = new Uint32Array(limit);
+      const endIndexes = new Uint32Array(limit);
+      for (let i = this._length - 1, k = 0; i >= 0; i--) {
+        const startIndex = this._startIndexes[i];
+        const lineContent = model.getLineContent(startIndex);
+        const indent = computeIndentLevel(lineContent, tabSize);
+        if (indent < maxIndent || indent === maxIndent && entries2++ < limit) {
+          startIndexes[k] = startIndex;
+          endIndexes[k] = this._endIndexes[i];
+          k++;
+        }
+      }
+      return new FoldingRegions(startIndexes, endIndexes);
+    }
+  }
+};
+var foldingRangesLimitDefault = {
+  limit: MAX_FOLDING_REGIONS_FOR_INDENT_DEFAULT,
+  update: () => {
+  }
+};
+function computeRanges(model, offSide, markers, foldingRangesLimit = foldingRangesLimitDefault) {
+  const tabSize = model.getOptions().tabSize;
+  const result = new RangesCollector(foldingRangesLimit);
+  let pattern = void 0;
+  let startPattern = void 0;
+  let endPattern = void 0;
+  if (markers) {
+    if (markers.start.flags === markers.end.flags) {
+      pattern = new RegExp(`(${markers.start.source})|(?:${markers.end.source})`, markers.start.flags);
+    } else {
+      startPattern = markers.start;
+      endPattern = markers.end;
+    }
+  }
+  const previousRegions = [];
+  const line = model.getLineCount() + 1;
+  previousRegions.push({ indent: -1, endAbove: line, line });
+  for (let line2 = model.getLineCount(); line2 > 0; line2--) {
+    const lineContent = model.getLineContent(line2);
+    const indent = computeIndentLevel(lineContent, tabSize);
+    let previous = previousRegions[previousRegions.length - 1];
+    if (indent === -1) {
+      if (offSide) {
+        previous.endAbove = line2;
+      }
+      continue;
+    }
+    let isStartMatch = false;
+    let isEndMatch = false;
+    let m;
+    if (pattern) {
+      pattern.lastIndex = 0;
+      if (m = pattern.exec(lineContent)) {
+        isStartMatch = !!m[1];
+        isEndMatch = !isStartMatch;
+      }
+    } else {
+      if (startPattern) {
+        startPattern.lastIndex = 0;
+        isStartMatch = startPattern.test(lineContent);
+      }
+      if (!isStartMatch && endPattern) {
+        endPattern.lastIndex = 0;
+        isEndMatch = endPattern.test(lineContent);
+      }
+    }
+    if (isStartMatch || isEndMatch) {
+      if (isStartMatch) {
+        let i = previousRegions.length - 1;
+        while (i > 0 && previousRegions[i].indent !== -2) {
+          i--;
+        }
+        if (i > 0) {
+          previousRegions.length = i + 1;
+          previous = previousRegions[i];
+          result.insertFirst(line2, previous.line, indent);
+          previous.line = line2;
+          previous.indent = indent;
+          previous.endAbove = line2;
+          continue;
+        }
+      } else {
+        previousRegions.push({ indent: -2, endAbove: line2, line: line2 });
+        continue;
+      }
+    }
+    if (previous.indent > indent) {
+      do {
+        previousRegions.pop();
+        previous = previousRegions[previousRegions.length - 1];
+      } while (previous.indent > indent);
+      const endLineNumber = previous.endAbove - 1;
+      if (endLineNumber - line2 >= 1) {
+        result.insertFirst(line2, endLineNumber, indent);
+      }
+    }
+    if (previous.indent === indent) {
+      previous.endAbove = line2;
+    } else {
+      previousRegions.push({ indent, endAbove: line2, line: line2 });
+    }
+  }
+  return result.toIndentRanges(model);
+}
+
+// node_modules/monaco-editor/esm/vs/editor/contrib/folding/browser/foldingDecorations.js
+var foldBackground = registerColor("editor.foldBackground", { light: transparent(editorSelectionBackground, 0.3), dark: transparent(editorSelectionBackground, 0.3), hcDark: null, hcLight: null }, localize(1067, "Background color behind folded ranges. The color must not be opaque so as not to hide underlying decorations."), true);
+registerColor("editor.foldPlaceholderForeground", { light: "#808080", dark: "#808080", hcDark: null, hcLight: null }, localize(1068, "Color of the collapsed text after the first line of a folded range."));
+registerColor("editorGutter.foldingControlForeground", iconForeground, localize(1069, "Color of the folding control in the editor gutter."));
+var foldingExpandedIcon = registerIcon("folding-expanded", Codicon.chevronDown, localize(1070, "Icon for expanded ranges in the editor glyph margin."));
+var foldingCollapsedIcon = registerIcon("folding-collapsed", Codicon.chevronRight, localize(1071, "Icon for collapsed ranges in the editor glyph margin."));
+var foldingManualCollapsedIcon = registerIcon("folding-manual-collapsed", foldingCollapsedIcon, localize(1072, "Icon for manually collapsed ranges in the editor glyph margin."));
+var foldingManualExpandedIcon = registerIcon("folding-manual-expanded", foldingExpandedIcon, localize(1073, "Icon for manually expanded ranges in the editor glyph margin."));
+var foldedBackgroundMinimap = {
+  color: themeColorFromId(foldBackground),
+  position: 1
+  /* MinimapPosition.Inline */
+};
+var collapsed = localize(1074, "Click to expand the range.");
+var expanded = localize(1075, "Click to collapse the range.");
+var FoldingDecorationProvider = class _FoldingDecorationProvider {
+  static {
+    this.COLLAPSED_VISUAL_DECORATION = ModelDecorationOptions.register({
+      description: "folding-collapsed-visual-decoration",
+      stickiness: 0,
+      afterContentClassName: "inline-folded",
+      isWholeLine: true,
+      linesDecorationsTooltip: collapsed,
+      firstLineDecorationClassName: ThemeIcon.asClassName(foldingCollapsedIcon)
+    });
+  }
+  static {
+    this.COLLAPSED_HIGHLIGHTED_VISUAL_DECORATION = ModelDecorationOptions.register({
+      description: "folding-collapsed-highlighted-visual-decoration",
+      stickiness: 0,
+      afterContentClassName: "inline-folded",
+      className: "folded-background",
+      minimap: foldedBackgroundMinimap,
+      isWholeLine: true,
+      linesDecorationsTooltip: collapsed,
+      firstLineDecorationClassName: ThemeIcon.asClassName(foldingCollapsedIcon)
+    });
+  }
+  static {
+    this.MANUALLY_COLLAPSED_VISUAL_DECORATION = ModelDecorationOptions.register({
+      description: "folding-manually-collapsed-visual-decoration",
+      stickiness: 0,
+      afterContentClassName: "inline-folded",
+      isWholeLine: true,
+      linesDecorationsTooltip: collapsed,
+      firstLineDecorationClassName: ThemeIcon.asClassName(foldingManualCollapsedIcon)
+    });
+  }
+  static {
+    this.MANUALLY_COLLAPSED_HIGHLIGHTED_VISUAL_DECORATION = ModelDecorationOptions.register({
+      description: "folding-manually-collapsed-highlighted-visual-decoration",
+      stickiness: 0,
+      afterContentClassName: "inline-folded",
+      className: "folded-background",
+      minimap: foldedBackgroundMinimap,
+      isWholeLine: true,
+      linesDecorationsTooltip: collapsed,
+      firstLineDecorationClassName: ThemeIcon.asClassName(foldingManualCollapsedIcon)
+    });
+  }
+  static {
+    this.NO_CONTROLS_COLLAPSED_RANGE_DECORATION = ModelDecorationOptions.register({
+      description: "folding-no-controls-range-decoration",
+      stickiness: 0,
+      afterContentClassName: "inline-folded",
+      isWholeLine: true,
+      linesDecorationsTooltip: collapsed
+    });
+  }
+  static {
+    this.NO_CONTROLS_COLLAPSED_HIGHLIGHTED_RANGE_DECORATION = ModelDecorationOptions.register({
+      description: "folding-no-controls-range-decoration",
+      stickiness: 0,
+      afterContentClassName: "inline-folded",
+      className: "folded-background",
+      minimap: foldedBackgroundMinimap,
+      isWholeLine: true,
+      linesDecorationsTooltip: collapsed
+    });
+  }
+  static {
+    this.EXPANDED_VISUAL_DECORATION = ModelDecorationOptions.register({
+      description: "folding-expanded-visual-decoration",
+      stickiness: 1,
+      isWholeLine: true,
+      firstLineDecorationClassName: "alwaysShowFoldIcons " + ThemeIcon.asClassName(foldingExpandedIcon),
+      linesDecorationsTooltip: expanded
+    });
+  }
+  static {
+    this.EXPANDED_AUTO_HIDE_VISUAL_DECORATION = ModelDecorationOptions.register({
+      description: "folding-expanded-auto-hide-visual-decoration",
+      stickiness: 1,
+      isWholeLine: true,
+      firstLineDecorationClassName: ThemeIcon.asClassName(foldingExpandedIcon),
+      linesDecorationsTooltip: expanded
+    });
+  }
+  static {
+    this.MANUALLY_EXPANDED_VISUAL_DECORATION = ModelDecorationOptions.register({
+      description: "folding-manually-expanded-visual-decoration",
+      stickiness: 0,
+      isWholeLine: true,
+      firstLineDecorationClassName: "alwaysShowFoldIcons " + ThemeIcon.asClassName(foldingManualExpandedIcon),
+      linesDecorationsTooltip: expanded
+    });
+  }
+  static {
+    this.MANUALLY_EXPANDED_AUTO_HIDE_VISUAL_DECORATION = ModelDecorationOptions.register({
+      description: "folding-manually-expanded-auto-hide-visual-decoration",
+      stickiness: 0,
+      isWholeLine: true,
+      firstLineDecorationClassName: ThemeIcon.asClassName(foldingManualExpandedIcon),
+      linesDecorationsTooltip: expanded
+    });
+  }
+  static {
+    this.NO_CONTROLS_EXPANDED_RANGE_DECORATION = ModelDecorationOptions.register({
+      description: "folding-no-controls-range-decoration",
+      stickiness: 0,
+      isWholeLine: true
+    });
+  }
+  static {
+    this.HIDDEN_RANGE_DECORATION = ModelDecorationOptions.register({
+      description: "folding-hidden-range-decoration",
+      stickiness: 1
+      /* TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges */
+    });
+  }
+  constructor(editor2) {
+    this.editor = editor2;
+    this.showFoldingControls = "mouseover";
+    this.showFoldingHighlights = true;
+  }
+  getDecorationOption(isCollapsed, isHidden, isManual) {
+    if (isHidden) {
+      return _FoldingDecorationProvider.HIDDEN_RANGE_DECORATION;
+    }
+    if (this.showFoldingControls === "never") {
+      if (isCollapsed) {
+        return this.showFoldingHighlights ? _FoldingDecorationProvider.NO_CONTROLS_COLLAPSED_HIGHLIGHTED_RANGE_DECORATION : _FoldingDecorationProvider.NO_CONTROLS_COLLAPSED_RANGE_DECORATION;
+      }
+      return _FoldingDecorationProvider.NO_CONTROLS_EXPANDED_RANGE_DECORATION;
+    }
+    if (isCollapsed) {
+      return isManual ? this.showFoldingHighlights ? _FoldingDecorationProvider.MANUALLY_COLLAPSED_HIGHLIGHTED_VISUAL_DECORATION : _FoldingDecorationProvider.MANUALLY_COLLAPSED_VISUAL_DECORATION : this.showFoldingHighlights ? _FoldingDecorationProvider.COLLAPSED_HIGHLIGHTED_VISUAL_DECORATION : _FoldingDecorationProvider.COLLAPSED_VISUAL_DECORATION;
+    } else if (this.showFoldingControls === "mouseover") {
+      return isManual ? _FoldingDecorationProvider.MANUALLY_EXPANDED_AUTO_HIDE_VISUAL_DECORATION : _FoldingDecorationProvider.EXPANDED_AUTO_HIDE_VISUAL_DECORATION;
+    } else {
+      return isManual ? _FoldingDecorationProvider.MANUALLY_EXPANDED_VISUAL_DECORATION : _FoldingDecorationProvider.EXPANDED_VISUAL_DECORATION;
+    }
+  }
+  changeDecorations(callback) {
+    return this.editor.changeDecorations(callback);
+  }
+  removeDecorations(decorationIds) {
+    this.editor.removeDecorations(decorationIds);
+  }
+};
+
+// node_modules/monaco-editor/esm/vs/editor/contrib/folding/browser/syntaxRangeProvider.js
+var foldingContext = {};
+var ID_SYNTAX_PROVIDER = "syntax";
+var SyntaxRangeProvider = class {
+  constructor(editorModel, providers, handleFoldingRangesChange, foldingRangesLimit, fallbackRangeProvider) {
+    this.editorModel = editorModel;
+    this.providers = providers;
+    this.handleFoldingRangesChange = handleFoldingRangesChange;
+    this.foldingRangesLimit = foldingRangesLimit;
+    this.fallbackRangeProvider = fallbackRangeProvider;
+    this.id = ID_SYNTAX_PROVIDER;
+    this.disposables = new DisposableStore();
+    if (fallbackRangeProvider) {
+      this.disposables.add(fallbackRangeProvider);
+    }
+    for (const provider of providers) {
+      if (typeof provider.onDidChange === "function") {
+        this.disposables.add(provider.onDidChange(handleFoldingRangesChange));
+      }
+    }
+  }
+  compute(cancellationToken) {
+    return collectSyntaxRanges(this.providers, this.editorModel, cancellationToken).then((ranges) => {
+      if (this.editorModel.isDisposed()) {
+        return null;
+      }
+      if (ranges) {
+        const res = sanitizeRanges(ranges, this.foldingRangesLimit);
+        return res;
+      }
+      return this.fallbackRangeProvider?.compute(cancellationToken) ?? null;
+    });
+  }
+  dispose() {
+    this.disposables.dispose();
+  }
+};
+function collectSyntaxRanges(providers, model, cancellationToken) {
+  let rangeData = null;
+  const promises = providers.map((provider, i) => {
+    return Promise.resolve(provider.provideFoldingRanges(model, foldingContext, cancellationToken)).then((ranges) => {
+      if (cancellationToken.isCancellationRequested) {
+        return;
+      }
+      if (Array.isArray(ranges)) {
+        if (!Array.isArray(rangeData)) {
+          rangeData = [];
+        }
+        const nLines = model.getLineCount();
+        for (const r of ranges) {
+          if (r.start > 0 && r.end > r.start && r.end <= nLines) {
+            rangeData.push({ start: r.start, end: r.end, rank: i, kind: r.kind });
+          }
+        }
+      }
+    }, onUnexpectedExternalError);
+  });
+  return Promise.all(promises).then((_) => {
+    return rangeData;
+  });
+}
+var RangesCollector2 = class {
+  constructor(foldingRangesLimit) {
+    this._startIndexes = [];
+    this._endIndexes = [];
+    this._nestingLevels = [];
+    this._nestingLevelCounts = [];
+    this._types = [];
+    this._length = 0;
+    this._foldingRangesLimit = foldingRangesLimit;
+  }
+  add(startLineNumber, endLineNumber, type, nestingLevel) {
+    if (startLineNumber > MAX_LINE_NUMBER || endLineNumber > MAX_LINE_NUMBER) {
+      return;
+    }
+    const index = this._length;
+    this._startIndexes[index] = startLineNumber;
+    this._endIndexes[index] = endLineNumber;
+    this._nestingLevels[index] = nestingLevel;
+    this._types[index] = type;
+    this._length++;
+    if (nestingLevel < 30) {
+      this._nestingLevelCounts[nestingLevel] = (this._nestingLevelCounts[nestingLevel] || 0) + 1;
+    }
+  }
+  toIndentRanges() {
+    const limit = this._foldingRangesLimit.limit;
+    if (this._length <= limit) {
+      this._foldingRangesLimit.update(this._length, false);
+      const startIndexes = new Uint32Array(this._length);
+      const endIndexes = new Uint32Array(this._length);
+      for (let i = 0; i < this._length; i++) {
+        startIndexes[i] = this._startIndexes[i];
+        endIndexes[i] = this._endIndexes[i];
+      }
+      return new FoldingRegions(startIndexes, endIndexes, this._types);
+    } else {
+      this._foldingRangesLimit.update(this._length, limit);
+      let entries2 = 0;
+      let maxLevel = this._nestingLevelCounts.length;
+      for (let i = 0; i < this._nestingLevelCounts.length; i++) {
+        const n2 = this._nestingLevelCounts[i];
+        if (n2) {
+          if (n2 + entries2 > limit) {
+            maxLevel = i;
+            break;
+          }
+          entries2 += n2;
+        }
+      }
+      const startIndexes = new Uint32Array(limit);
+      const endIndexes = new Uint32Array(limit);
+      const types = [];
+      for (let i = 0, k = 0; i < this._length; i++) {
+        const level = this._nestingLevels[i];
+        if (level < maxLevel || level === maxLevel && entries2++ < limit) {
+          startIndexes[k] = this._startIndexes[i];
+          endIndexes[k] = this._endIndexes[i];
+          types[k] = this._types[i];
+          k++;
+        }
+      }
+      return new FoldingRegions(startIndexes, endIndexes, types);
+    }
+  }
+};
+function sanitizeRanges(rangeData, foldingRangesLimit) {
+  const sorted = rangeData.sort((d1, d2) => {
+    let diff = d1.start - d2.start;
+    if (diff === 0) {
+      diff = d1.rank - d2.rank;
+    }
+    return diff;
+  });
+  const collector = new RangesCollector2(foldingRangesLimit);
+  let top = void 0;
+  const previous = [];
+  for (const entry of sorted) {
+    if (!top) {
+      top = entry;
+      collector.add(entry.start, entry.end, entry.kind && entry.kind.value, previous.length);
+    } else {
+      if (entry.start > top.start) {
+        if (entry.end <= top.end) {
+          previous.push(top);
+          top = entry;
+          collector.add(entry.start, entry.end, entry.kind && entry.kind.value, previous.length);
+        } else {
+          if (entry.start > top.end) {
+            do {
+              top = previous.pop();
+            } while (top && entry.start > top.end);
+            if (top) {
+              previous.push(top);
+            }
+            top = entry;
+          }
+          collector.add(entry.start, entry.end, entry.kind && entry.kind.value, previous.length);
+        }
+      }
+    }
+  }
+  return collector.toIndentRanges();
+}
+
+// node_modules/monaco-editor/esm/vs/editor/contrib/folding/browser/folding.js
+var __decorate83 = function(decorators, target, key, desc) {
+  var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+  if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+  else for (var i = decorators.length - 1; i >= 0; i--) if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+  return c > 3 && r && Object.defineProperty(target, key, r), r;
+};
+var __param76 = function(paramIndex, decorator) {
+  return function(target, key) {
+    decorator(target, key, paramIndex);
+  };
+};
+var FoldingController_1;
+var CONTEXT_FOLDING_ENABLED = new RawContextKey("foldingEnabled", false);
+var FoldingController = class FoldingController2 extends Disposable {
+  static {
+    FoldingController_1 = this;
+  }
+  static {
+    this.ID = "editor.contrib.folding";
+  }
+  static get(editor2) {
+    return editor2.getContribution(FoldingController_1.ID);
+  }
+  static getFoldingRangeProviders(languageFeaturesService, model) {
+    const foldingRangeProviders = languageFeaturesService.foldingRangeProvider.ordered(model);
+    return FoldingController_1._foldingRangeSelector?.(foldingRangeProviders, model) ?? foldingRangeProviders;
+  }
+  constructor(editor2, contextKeyService, languageConfigurationService, notificationService, languageFeatureDebounceService, languageFeaturesService) {
+    super();
+    this.contextKeyService = contextKeyService;
+    this.languageConfigurationService = languageConfigurationService;
+    this.languageFeaturesService = languageFeaturesService;
+    this.localToDispose = this._register(new DisposableStore());
+    this.editor = editor2;
+    this._foldingLimitReporter = this._register(new RangesLimitReporter(editor2));
+    const options = this.editor.getOptions();
+    this._isEnabled = options.get(
+      52
+      /* EditorOption.folding */
+    );
+    this._useFoldingProviders = options.get(
+      53
+      /* EditorOption.foldingStrategy */
+    ) !== "indentation";
+    this._unfoldOnClickAfterEndOfLine = options.get(
+      57
+      /* EditorOption.unfoldOnClickAfterEndOfLine */
+    );
+    this._restoringViewState = false;
+    this._currentModelHasFoldedImports = false;
+    this._foldingImportsByDefault = options.get(
+      55
+      /* EditorOption.foldingImportsByDefault */
+    );
+    this.updateDebounceInfo = languageFeatureDebounceService.for(languageFeaturesService.foldingRangeProvider, "Folding", { min: 200 });
+    this.foldingModel = null;
+    this.hiddenRangeModel = null;
+    this.rangeProvider = null;
+    this.foldingRegionPromise = null;
+    this.foldingModelPromise = null;
+    this.updateScheduler = null;
+    this.cursorChangedScheduler = null;
+    this.mouseDownInfo = null;
+    this.foldingDecorationProvider = new FoldingDecorationProvider(editor2);
+    this.foldingDecorationProvider.showFoldingControls = options.get(
+      129
+      /* EditorOption.showFoldingControls */
+    );
+    this.foldingDecorationProvider.showFoldingHighlights = options.get(
+      54
+      /* EditorOption.foldingHighlight */
+    );
+    this.foldingEnabled = CONTEXT_FOLDING_ENABLED.bindTo(this.contextKeyService);
+    this.foldingEnabled.set(this._isEnabled);
+    this._register(this.editor.onDidChangeModel(() => this.onModelChanged()));
+    this._register(this.editor.onDidChangeConfiguration((e) => {
+      if (e.hasChanged(
+        52
+        /* EditorOption.folding */
+      )) {
+        this._isEnabled = this.editor.getOptions().get(
+          52
+          /* EditorOption.folding */
+        );
+        this.foldingEnabled.set(this._isEnabled);
+        this.onModelChanged();
+      }
+      if (e.hasChanged(
+        56
+        /* EditorOption.foldingMaximumRegions */
+      )) {
+        this.onModelChanged();
+      }
+      if (e.hasChanged(
+        129
+        /* EditorOption.showFoldingControls */
+      ) || e.hasChanged(
+        54
+        /* EditorOption.foldingHighlight */
+      )) {
+        const options2 = this.editor.getOptions();
+        this.foldingDecorationProvider.showFoldingControls = options2.get(
+          129
+          /* EditorOption.showFoldingControls */
+        );
+        this.foldingDecorationProvider.showFoldingHighlights = options2.get(
+          54
+          /* EditorOption.foldingHighlight */
+        );
+        this.triggerFoldingModelChanged();
+      }
+      if (e.hasChanged(
+        53
+        /* EditorOption.foldingStrategy */
+      )) {
+        this._useFoldingProviders = this.editor.getOptions().get(
+          53
+          /* EditorOption.foldingStrategy */
+        ) !== "indentation";
+        this.onFoldingStrategyChanged();
+      }
+      if (e.hasChanged(
+        57
+        /* EditorOption.unfoldOnClickAfterEndOfLine */
+      )) {
+        this._unfoldOnClickAfterEndOfLine = this.editor.getOptions().get(
+          57
+          /* EditorOption.unfoldOnClickAfterEndOfLine */
+        );
+      }
+      if (e.hasChanged(
+        55
+        /* EditorOption.foldingImportsByDefault */
+      )) {
+        this._foldingImportsByDefault = this.editor.getOptions().get(
+          55
+          /* EditorOption.foldingImportsByDefault */
+        );
+      }
+    }));
+    this.onModelChanged();
+  }
+  /**
+   * Store view state.
+   */
+  saveViewState() {
+    const model = this.editor.getModel();
+    if (!model || !this._isEnabled || model.isTooLargeForTokenization()) {
+      return {};
+    }
+    if (this.foldingModel) {
+      const collapsedRegions = this.foldingModel.getMemento();
+      const provider = this.rangeProvider ? this.rangeProvider.id : void 0;
+      return { collapsedRegions, lineCount: model.getLineCount(), provider, foldedImports: this._currentModelHasFoldedImports };
+    }
+    return void 0;
+  }
+  /**
+   * Restore view state.
+   */
+  restoreViewState(state) {
+    const model = this.editor.getModel();
+    if (!model || !this._isEnabled || model.isTooLargeForTokenization() || !this.hiddenRangeModel) {
+      return;
+    }
+    if (!state) {
+      return;
+    }
+    this._currentModelHasFoldedImports = !!state.foldedImports;
+    if (state.collapsedRegions && state.collapsedRegions.length > 0 && this.foldingModel) {
+      this._restoringViewState = true;
+      try {
+        this.foldingModel.applyMemento(state.collapsedRegions);
+      } finally {
+        this._restoringViewState = false;
+      }
+    }
+  }
+  onModelChanged() {
+    this.localToDispose.clear();
+    const model = this.editor.getModel();
+    if (!this._isEnabled || !model || model.isTooLargeForTokenization()) {
+      return;
+    }
+    this._currentModelHasFoldedImports = false;
+    this.foldingModel = new FoldingModel(model, this.foldingDecorationProvider);
+    this.localToDispose.add(this.foldingModel);
+    this.hiddenRangeModel = new HiddenRangeModel(this.foldingModel);
+    this.localToDispose.add(this.hiddenRangeModel);
+    this.localToDispose.add(this.hiddenRangeModel.onDidChange((hr2) => this.onHiddenRangesChanges(hr2)));
+    this.updateScheduler = new Delayer(this.updateDebounceInfo.get(model));
+    this.localToDispose.add(this.updateScheduler);
+    this.cursorChangedScheduler = new RunOnceScheduler(() => this.revealCursor(), 200);
+    this.localToDispose.add(this.cursorChangedScheduler);
+    this.localToDispose.add(this.languageFeaturesService.foldingRangeProvider.onDidChange(() => this.onFoldingStrategyChanged()));
+    this.localToDispose.add(this.editor.onDidChangeModelLanguageConfiguration(() => this.onFoldingStrategyChanged()));
+    this.localToDispose.add(this.editor.onDidChangeModelContent((e) => this.onDidChangeModelContent(e)));
+    this.localToDispose.add(this.editor.onDidChangeCursorPosition(() => this.onCursorPositionChanged()));
+    this.localToDispose.add(this.editor.onMouseDown((e) => this.onEditorMouseDown(e)));
+    this.localToDispose.add(this.editor.onMouseUp((e) => this.onEditorMouseUp(e)));
+    this.localToDispose.add({
+      dispose: () => {
+        if (this.foldingRegionPromise) {
+          this.foldingRegionPromise.cancel();
+          this.foldingRegionPromise = null;
+        }
+        this.updateScheduler?.cancel();
+        this.updateScheduler = null;
+        this.foldingModel = null;
+        this.foldingModelPromise = null;
+        this.hiddenRangeModel = null;
+        this.cursorChangedScheduler = null;
+        this.rangeProvider?.dispose();
+        this.rangeProvider = null;
+      }
+    });
+    this.triggerFoldingModelChanged();
+  }
+  onFoldingStrategyChanged() {
+    this.rangeProvider?.dispose();
+    this.rangeProvider = null;
+    this.triggerFoldingModelChanged();
+  }
+  getRangeProvider(editorModel) {
+    if (this.rangeProvider) {
+      return this.rangeProvider;
+    }
+    const indentRangeProvider = new IndentRangeProvider(editorModel, this.languageConfigurationService, this._foldingLimitReporter);
+    this.rangeProvider = indentRangeProvider;
+    if (this._useFoldingProviders && this.foldingModel) {
+      const selectedProviders = FoldingController_1.getFoldingRangeProviders(this.languageFeaturesService, editorModel);
+      if (selectedProviders.length > 0) {
+        this.rangeProvider = new SyntaxRangeProvider(editorModel, selectedProviders, () => this.triggerFoldingModelChanged(), this._foldingLimitReporter, indentRangeProvider);
+      }
+    }
+    return this.rangeProvider;
+  }
+  getFoldingModel() {
+    return this.foldingModelPromise;
+  }
+  onDidChangeModelContent(e) {
+    this.hiddenRangeModel?.notifyChangeModelContent(e);
+    this.triggerFoldingModelChanged();
+  }
+  triggerFoldingModelChanged() {
+    if (this.updateScheduler) {
+      if (this.foldingRegionPromise) {
+        this.foldingRegionPromise.cancel();
+        this.foldingRegionPromise = null;
+      }
+      this.foldingModelPromise = this.updateScheduler.trigger(() => {
+        const foldingModel = this.foldingModel;
+        if (!foldingModel) {
+          return null;
+        }
+        const sw = new StopWatch();
+        const provider = this.getRangeProvider(foldingModel.textModel);
+        const foldingRegionPromise = this.foldingRegionPromise = createCancelablePromise((token) => provider.compute(token));
+        return foldingRegionPromise.then((foldingRanges) => {
+          if (foldingRanges && foldingRegionPromise === this.foldingRegionPromise) {
+            let scrollState;
+            if (this._foldingImportsByDefault && !this._currentModelHasFoldedImports) {
+              const hasChanges = foldingRanges.setCollapsedAllOfType(FoldingRangeKind.Imports.value, true);
+              if (hasChanges) {
+                scrollState = StableEditorScrollState.capture(this.editor);
+                this._currentModelHasFoldedImports = hasChanges;
+              }
+            }
+            const selections = this.editor.getSelections();
+            foldingModel.update(foldingRanges, toSelectedLines(selections));
+            scrollState?.restore(this.editor);
+            const newValue = this.updateDebounceInfo.update(foldingModel.textModel, sw.elapsed());
+            if (this.updateScheduler) {
+              this.updateScheduler.defaultDelay = newValue;
+            }
+          }
+          return foldingModel;
+        });
+      }).then(void 0, (err) => {
+        onUnexpectedError(err);
+        return null;
+      });
+    }
+  }
+  onHiddenRangesChanges(hiddenRanges) {
+    if (this.hiddenRangeModel && hiddenRanges.length && !this._restoringViewState) {
+      const selections = this.editor.getSelections();
+      if (selections) {
+        if (this.hiddenRangeModel.adjustSelections(selections)) {
+          this.editor.setSelections(selections);
+        }
+      }
+    }
+    this.editor.setHiddenAreas(hiddenRanges, this);
+  }
+  onCursorPositionChanged() {
+    if (this.hiddenRangeModel && this.hiddenRangeModel.hasRanges()) {
+      this.cursorChangedScheduler.schedule();
+    }
+  }
+  revealCursor() {
+    const foldingModel = this.getFoldingModel();
+    if (!foldingModel) {
+      return;
+    }
+    foldingModel.then((foldingModel2) => {
+      if (foldingModel2) {
+        const selections = this.editor.getSelections();
+        if (selections && selections.length > 0) {
+          const toToggle = [];
+          for (const selection of selections) {
+            const lineNumber = selection.selectionStartLineNumber;
+            if (this.hiddenRangeModel && this.hiddenRangeModel.isHidden(lineNumber)) {
+              toToggle.push(...foldingModel2.getAllRegionsAtLine(lineNumber, (r) => r.isCollapsed && lineNumber > r.startLineNumber));
+            }
+          }
+          if (toToggle.length) {
+            foldingModel2.toggleCollapseState(toToggle);
+            this.reveal(selections[0].getPosition());
+          }
+        }
+      }
+    }).then(void 0, onUnexpectedError);
+  }
+  onEditorMouseDown(e) {
+    this.mouseDownInfo = null;
+    if (!this.hiddenRangeModel || !e.target || !e.target.range) {
+      return;
+    }
+    if (!e.event.leftButton && !e.event.middleButton) {
+      return;
+    }
+    const range2 = e.target.range;
+    let iconClicked = false;
+    switch (e.target.type) {
+      case 4: {
+        const data = e.target.detail;
+        const offsetLeftInGutter = e.target.element.offsetLeft;
+        const gutterOffsetX = data.offsetX - offsetLeftInGutter;
+        if (gutterOffsetX < 4) {
+          return;
+        }
+        iconClicked = true;
+        break;
+      }
+      case 7: {
+        if (this._unfoldOnClickAfterEndOfLine && this.hiddenRangeModel.hasRanges()) {
+          const data = e.target.detail;
+          if (!data.isAfterLines) {
+            break;
+          }
+        }
+        return;
+      }
+      case 6: {
+        if (this.hiddenRangeModel.hasRanges()) {
+          const model = this.editor.getModel();
+          if (model && range2.startColumn === model.getLineMaxColumn(range2.startLineNumber)) {
+            break;
+          }
+        }
+        return;
+      }
+      default:
+        return;
+    }
+    this.mouseDownInfo = { lineNumber: range2.startLineNumber, iconClicked };
+  }
+  onEditorMouseUp(e) {
+    const foldingModel = this.foldingModel;
+    if (!foldingModel || !this.mouseDownInfo || !e.target) {
+      return;
+    }
+    const lineNumber = this.mouseDownInfo.lineNumber;
+    const iconClicked = this.mouseDownInfo.iconClicked;
+    const range2 = e.target.range;
+    if (!range2 || range2.startLineNumber !== lineNumber) {
+      return;
+    }
+    if (iconClicked) {
+      if (e.target.type !== 4) {
+        return;
+      }
+    } else {
+      const model = this.editor.getModel();
+      if (!model || range2.startColumn !== model.getLineMaxColumn(lineNumber)) {
+        return;
+      }
+    }
+    const region = foldingModel.getRegionAtLine(lineNumber);
+    if (region && region.startLineNumber === lineNumber) {
+      const isCollapsed = region.isCollapsed;
+      if (iconClicked || isCollapsed) {
+        const surrounding = e.event.altKey;
+        let toToggle = [];
+        if (surrounding) {
+          const filter = (otherRegion) => !otherRegion.containedBy(region) && !region.containedBy(otherRegion);
+          const toMaybeToggle = foldingModel.getRegionsInside(null, filter);
+          for (const r of toMaybeToggle) {
+            if (r.isCollapsed) {
+              toToggle.push(r);
+            }
+          }
+          if (toToggle.length === 0) {
+            toToggle = toMaybeToggle;
+          }
+        } else {
+          const recursive = e.event.middleButton || e.event.shiftKey;
+          if (recursive) {
+            for (const r of foldingModel.getRegionsInside(region)) {
+              if (r.isCollapsed === isCollapsed) {
+                toToggle.push(r);
+              }
+            }
+          }
+          if (isCollapsed || !recursive || toToggle.length === 0) {
+            toToggle.push(region);
+          }
+        }
+        foldingModel.toggleCollapseState(toToggle);
+        this.reveal({ lineNumber, column: 1 });
+      }
+    }
+  }
+  reveal(position) {
+    this.editor.revealPositionInCenterIfOutsideViewport(
+      position,
+      0
+      /* ScrollType.Smooth */
+    );
+  }
+};
+FoldingController = FoldingController_1 = __decorate83([
+  __param76(1, IContextKeyService),
+  __param76(2, ILanguageConfigurationService),
+  __param76(3, INotificationService),
+  __param76(4, ILanguageFeatureDebounceService),
+  __param76(5, ILanguageFeaturesService)
+], FoldingController);
+var RangesLimitReporter = class extends Disposable {
+  constructor(editor2) {
+    super();
+    this.editor = editor2;
+    this._onDidChange = this._register(new Emitter());
+    this._computed = 0;
+    this._limited = false;
+  }
+  get limit() {
+    return this.editor.getOptions().get(
+      56
+      /* EditorOption.foldingMaximumRegions */
+    );
+  }
+  update(computed, limited) {
+    if (computed !== this._computed || limited !== this._limited) {
+      this._computed = computed;
+      this._limited = limited;
+      this._onDidChange.fire();
+    }
+  }
+};
+var FoldingAction = class extends EditorAction {
+  runEditorCommand(accessor, editor2, args) {
+    const languageConfigurationService = accessor.get(ILanguageConfigurationService);
+    const foldingController = FoldingController.get(editor2);
+    if (!foldingController) {
+      return;
+    }
+    const foldingModelPromise = foldingController.getFoldingModel();
+    if (foldingModelPromise) {
+      this.reportTelemetry(accessor, editor2);
+      return foldingModelPromise.then((foldingModel) => {
+        if (foldingModel) {
+          this.invoke(foldingController, foldingModel, editor2, args, languageConfigurationService);
+          const selection = editor2.getSelection();
+          if (selection) {
+            foldingController.reveal(selection.getStartPosition());
+          }
+        }
+      });
+    }
+  }
+  getSelectedLines(editor2) {
+    const selections = editor2.getSelections();
+    return selections ? selections.map((s) => s.startLineNumber) : [];
+  }
+  getLineNumbers(args, editor2) {
+    if (args && args.selectionLines) {
+      return args.selectionLines.map((l) => l + 1);
+    }
+    return this.getSelectedLines(editor2);
+  }
+  run(_accessor, _editor) {
+  }
+};
+function toSelectedLines(selections) {
+  if (!selections || selections.length === 0) {
+    return {
+      startsInside: () => false
+    };
+  }
+  return {
+    startsInside(startLine, endLine) {
+      for (const s of selections) {
+        const line = s.startLineNumber;
+        if (line >= startLine && line <= endLine) {
+          return true;
+        }
+      }
+      return false;
+    }
+  };
+}
+function foldingArgumentsConstraint(args) {
+  if (!isUndefined(args)) {
+    if (!isObject(args)) {
+      return false;
+    }
+    const foldingArgs = args;
+    if (!isUndefined(foldingArgs.levels) && !isNumber(foldingArgs.levels)) {
+      return false;
+    }
+    if (!isUndefined(foldingArgs.direction) && !isString(foldingArgs.direction)) {
+      return false;
+    }
+    if (!isUndefined(foldingArgs.selectionLines) && (!Array.isArray(foldingArgs.selectionLines) || !foldingArgs.selectionLines.every(isNumber))) {
+      return false;
+    }
+  }
+  return true;
+}
+var UnfoldAction = class extends FoldingAction {
+  constructor() {
+    super({
+      id: "editor.unfold",
+      label: localize2(1047, "Unfold"),
+      precondition: CONTEXT_FOLDING_ENABLED,
+      kbOpts: {
+        kbExpr: EditorContextKeys.editorTextFocus,
+        primary: 2048 | 1024 | 94,
+        mac: {
+          primary: 2048 | 512 | 94
+          /* KeyCode.BracketRight */
+        },
+        weight: 100
+        /* KeybindingWeight.EditorContrib */
+      },
+      metadata: {
+        description: "Unfold the content in the editor",
+        args: [
+          {
+            name: "Unfold editor argument",
+            description: `Property-value pairs that can be passed through this argument:
+						* 'levels': Number of levels to unfold. If not set, defaults to 1.
+						* 'direction': If 'up', unfold given number of levels up otherwise unfolds down.
+						* 'selectionLines': Array of the start lines (0-based) of the editor selections to apply the unfold action to. If not set, the active selection(s) will be used.
+						`,
+            constraint: foldingArgumentsConstraint,
+            schema: {
+              "type": "object",
+              "properties": {
+                "levels": {
+                  "type": "number",
+                  "default": 1
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": ["up", "down"],
+                  "default": "down"
+                },
+                "selectionLines": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    });
+  }
+  invoke(_foldingController, foldingModel, editor2, args) {
+    const levels = args && args.levels || 1;
+    const lineNumbers = this.getLineNumbers(args, editor2);
+    if (args && args.direction === "up") {
+      setCollapseStateLevelsUp(foldingModel, false, levels, lineNumbers);
+    } else {
+      setCollapseStateLevelsDown(foldingModel, false, levels, lineNumbers);
+    }
+  }
+};
+var UnFoldRecursivelyAction = class extends FoldingAction {
+  constructor() {
+    super({
+      id: "editor.unfoldRecursively",
+      label: localize2(1048, "Unfold Recursively"),
+      precondition: CONTEXT_FOLDING_ENABLED,
+      kbOpts: {
+        kbExpr: EditorContextKeys.editorTextFocus,
+        primary: KeyChord(
+          2048 | 41,
+          2048 | 94
+          /* KeyCode.BracketRight */
+        ),
+        weight: 100
+        /* KeybindingWeight.EditorContrib */
+      }
+    });
+  }
+  invoke(_foldingController, foldingModel, editor2, _args) {
+    setCollapseStateLevelsDown(foldingModel, false, Number.MAX_VALUE, this.getSelectedLines(editor2));
+  }
+};
+var FoldAction = class extends FoldingAction {
+  constructor() {
+    super({
+      id: "editor.fold",
+      label: localize2(1049, "Fold"),
+      precondition: CONTEXT_FOLDING_ENABLED,
+      kbOpts: {
+        kbExpr: EditorContextKeys.editorTextFocus,
+        primary: 2048 | 1024 | 92,
+        mac: {
+          primary: 2048 | 512 | 92
+          /* KeyCode.BracketLeft */
+        },
+        weight: 100
+        /* KeybindingWeight.EditorContrib */
+      },
+      metadata: {
+        description: "Fold the content in the editor",
+        args: [
+          {
+            name: "Fold editor argument",
+            description: `Property-value pairs that can be passed through this argument:
+							* 'levels': Number of levels to fold.
+							* 'direction': If 'up', folds given number of levels up otherwise folds down.
+							* 'selectionLines': Array of the start lines (0-based) of the editor selections to apply the fold action to. If not set, the active selection(s) will be used.
+							If no levels or direction is set, folds the region at the locations or if already collapsed, the first uncollapsed parent instead.
+						`,
+            constraint: foldingArgumentsConstraint,
+            schema: {
+              "type": "object",
+              "properties": {
+                "levels": {
+                  "type": "number"
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": ["up", "down"]
+                },
+                "selectionLines": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    });
+  }
+  invoke(_foldingController, foldingModel, editor2, args) {
+    const lineNumbers = this.getLineNumbers(args, editor2);
+    const levels = args && args.levels;
+    const direction = args && args.direction;
+    if (typeof levels !== "number" && typeof direction !== "string") {
+      setCollapseStateUp(foldingModel, true, lineNumbers);
+    } else {
+      if (direction === "up") {
+        setCollapseStateLevelsUp(foldingModel, true, levels || 1, lineNumbers);
+      } else {
+        setCollapseStateLevelsDown(foldingModel, true, levels || 1, lineNumbers);
+      }
+    }
+  }
+};
+var ToggleFoldAction = class extends FoldingAction {
+  constructor() {
+    super({
+      id: "editor.toggleFold",
+      label: localize2(1050, "Toggle Fold"),
+      precondition: CONTEXT_FOLDING_ENABLED,
+      kbOpts: {
+        kbExpr: EditorContextKeys.editorTextFocus,
+        primary: KeyChord(
+          2048 | 41,
+          2048 | 42
+          /* KeyCode.KeyL */
+        ),
+        weight: 100
+        /* KeybindingWeight.EditorContrib */
+      }
+    });
+  }
+  invoke(_foldingController, foldingModel, editor2) {
+    const selectedLines = this.getSelectedLines(editor2);
+    toggleCollapseState(foldingModel, 1, selectedLines);
+  }
+};
+var FoldRecursivelyAction = class extends FoldingAction {
+  constructor() {
+    super({
+      id: "editor.foldRecursively",
+      label: localize2(1051, "Fold Recursively"),
+      precondition: CONTEXT_FOLDING_ENABLED,
+      kbOpts: {
+        kbExpr: EditorContextKeys.editorTextFocus,
+        primary: KeyChord(
+          2048 | 41,
+          2048 | 92
+          /* KeyCode.BracketLeft */
+        ),
+        weight: 100
+        /* KeybindingWeight.EditorContrib */
+      }
+    });
+  }
+  invoke(_foldingController, foldingModel, editor2) {
+    const selectedLines = this.getSelectedLines(editor2);
+    setCollapseStateLevelsDown(foldingModel, true, Number.MAX_VALUE, selectedLines);
+  }
+};
+var ToggleFoldRecursivelyAction = class extends FoldingAction {
+  constructor() {
+    super({
+      id: "editor.toggleFoldRecursively",
+      label: localize2(1052, "Toggle Fold Recursively"),
+      precondition: CONTEXT_FOLDING_ENABLED,
+      kbOpts: {
+        kbExpr: EditorContextKeys.editorTextFocus,
+        primary: KeyChord(
+          2048 | 41,
+          2048 | 1024 | 42
+          /* KeyCode.KeyL */
+        ),
+        weight: 100
+        /* KeybindingWeight.EditorContrib */
+      }
+    });
+  }
+  invoke(_foldingController, foldingModel, editor2) {
+    const selectedLines = this.getSelectedLines(editor2);
+    toggleCollapseState(foldingModel, Number.MAX_VALUE, selectedLines);
+  }
+};
+var FoldAllBlockCommentsAction = class extends FoldingAction {
+  constructor() {
+    super({
+      id: "editor.foldAllBlockComments",
+      label: localize2(1053, "Fold All Block Comments"),
+      precondition: CONTEXT_FOLDING_ENABLED,
+      kbOpts: {
+        kbExpr: EditorContextKeys.editorTextFocus,
+        primary: KeyChord(
+          2048 | 41,
+          2048 | 90
+          /* KeyCode.Slash */
+        ),
+        weight: 100
+        /* KeybindingWeight.EditorContrib */
+      }
+    });
+  }
+  invoke(_foldingController, foldingModel, editor2, args, languageConfigurationService) {
+    if (foldingModel.regions.hasTypes()) {
+      setCollapseStateForType(foldingModel, FoldingRangeKind.Comment.value, true);
+    } else {
+      const editorModel = editor2.getModel();
+      if (!editorModel) {
+        return;
+      }
+      const comments = languageConfigurationService.getLanguageConfiguration(editorModel.getLanguageId()).comments;
+      if (comments && comments.blockCommentStartToken) {
+        const regExp = new RegExp("^\\s*" + escapeRegExpCharacters(comments.blockCommentStartToken));
+        setCollapseStateForMatchingLines(foldingModel, regExp, true);
+      }
+    }
+  }
+};
+var FoldAllRegionsAction = class extends FoldingAction {
+  constructor() {
+    super({
+      id: "editor.foldAllMarkerRegions",
+      label: localize2(1054, "Fold All Regions"),
+      precondition: CONTEXT_FOLDING_ENABLED,
+      kbOpts: {
+        kbExpr: EditorContextKeys.editorTextFocus,
+        primary: KeyChord(
+          2048 | 41,
+          2048 | 29
+          /* KeyCode.Digit8 */
+        ),
+        weight: 100
+        /* KeybindingWeight.EditorContrib */
+      }
+    });
+  }
+  invoke(_foldingController, foldingModel, editor2, args, languageConfigurationService) {
+    if (foldingModel.regions.hasTypes()) {
+      setCollapseStateForType(foldingModel, FoldingRangeKind.Region.value, true);
+    } else {
+      const editorModel = editor2.getModel();
+      if (!editorModel) {
+        return;
+      }
+      const foldingRules = languageConfigurationService.getLanguageConfiguration(editorModel.getLanguageId()).foldingRules;
+      if (foldingRules && foldingRules.markers && foldingRules.markers.start) {
+        const regExp = new RegExp(foldingRules.markers.start);
+        setCollapseStateForMatchingLines(foldingModel, regExp, true);
+      }
+    }
+  }
+};
+var UnfoldAllRegionsAction = class extends FoldingAction {
+  constructor() {
+    super({
+      id: "editor.unfoldAllMarkerRegions",
+      label: localize2(1055, "Unfold All Regions"),
+      precondition: CONTEXT_FOLDING_ENABLED,
+      kbOpts: {
+        kbExpr: EditorContextKeys.editorTextFocus,
+        primary: KeyChord(
+          2048 | 41,
+          2048 | 30
+          /* KeyCode.Digit9 */
+        ),
+        weight: 100
+        /* KeybindingWeight.EditorContrib */
+      }
+    });
+  }
+  invoke(_foldingController, foldingModel, editor2, args, languageConfigurationService) {
+    if (foldingModel.regions.hasTypes()) {
+      setCollapseStateForType(foldingModel, FoldingRangeKind.Region.value, false);
+    } else {
+      const editorModel = editor2.getModel();
+      if (!editorModel) {
+        return;
+      }
+      const foldingRules = languageConfigurationService.getLanguageConfiguration(editorModel.getLanguageId()).foldingRules;
+      if (foldingRules && foldingRules.markers && foldingRules.markers.start) {
+        const regExp = new RegExp(foldingRules.markers.start);
+        setCollapseStateForMatchingLines(foldingModel, regExp, false);
+      }
+    }
+  }
+};
+var FoldAllExceptAction = class extends FoldingAction {
+  constructor() {
+    super({
+      id: "editor.foldAllExcept",
+      label: localize2(1056, "Fold All Except Selected"),
+      precondition: CONTEXT_FOLDING_ENABLED,
+      kbOpts: {
+        kbExpr: EditorContextKeys.editorTextFocus,
+        primary: KeyChord(
+          2048 | 41,
+          2048 | 88
+          /* KeyCode.Minus */
+        ),
+        weight: 100
+        /* KeybindingWeight.EditorContrib */
+      }
+    });
+  }
+  invoke(_foldingController, foldingModel, editor2) {
+    const selectedLines = this.getSelectedLines(editor2);
+    setCollapseStateForRest(foldingModel, true, selectedLines);
+  }
+};
+var UnfoldAllExceptAction = class extends FoldingAction {
+  constructor() {
+    super({
+      id: "editor.unfoldAllExcept",
+      label: localize2(1057, "Unfold All Except Selected"),
+      precondition: CONTEXT_FOLDING_ENABLED,
+      kbOpts: {
+        kbExpr: EditorContextKeys.editorTextFocus,
+        primary: KeyChord(
+          2048 | 41,
+          2048 | 86
+          /* KeyCode.Equal */
+        ),
+        weight: 100
+        /* KeybindingWeight.EditorContrib */
+      }
+    });
+  }
+  invoke(_foldingController, foldingModel, editor2) {
+    const selectedLines = this.getSelectedLines(editor2);
+    setCollapseStateForRest(foldingModel, false, selectedLines);
+  }
+};
+var FoldAllAction = class extends FoldingAction {
+  constructor() {
+    super({
+      id: "editor.foldAll",
+      label: localize2(1058, "Fold All"),
+      precondition: CONTEXT_FOLDING_ENABLED,
+      kbOpts: {
+        kbExpr: EditorContextKeys.editorTextFocus,
+        primary: KeyChord(
+          2048 | 41,
+          2048 | 21
+          /* KeyCode.Digit0 */
+        ),
+        weight: 100
+        /* KeybindingWeight.EditorContrib */
+      }
+    });
+  }
+  invoke(_foldingController, foldingModel, _editor) {
+    setCollapseStateLevelsDown(foldingModel, true);
+  }
+};
+var UnfoldAllAction = class extends FoldingAction {
+  constructor() {
+    super({
+      id: "editor.unfoldAll",
+      label: localize2(1059, "Unfold All"),
+      precondition: CONTEXT_FOLDING_ENABLED,
+      kbOpts: {
+        kbExpr: EditorContextKeys.editorTextFocus,
+        primary: KeyChord(
+          2048 | 41,
+          2048 | 40
+          /* KeyCode.KeyJ */
+        ),
+        weight: 100
+        /* KeybindingWeight.EditorContrib */
+      }
+    });
+  }
+  invoke(_foldingController, foldingModel, _editor) {
+    setCollapseStateLevelsDown(foldingModel, false);
+  }
+};
+var FoldLevelAction = class _FoldLevelAction extends FoldingAction {
+  static {
+    this.ID_PREFIX = "editor.foldLevel";
+  }
+  static {
+    this.ID = (level) => _FoldLevelAction.ID_PREFIX + level;
+  }
+  getFoldingLevel() {
+    return parseInt(this.id.substr(_FoldLevelAction.ID_PREFIX.length));
+  }
+  invoke(_foldingController, foldingModel, editor2) {
+    setCollapseStateAtLevel(foldingModel, this.getFoldingLevel(), true, this.getSelectedLines(editor2));
+  }
+};
+var GotoParentFoldAction = class extends FoldingAction {
+  constructor() {
+    super({
+      id: "editor.gotoParentFold",
+      label: localize2(1060, "Go to Parent Fold"),
+      precondition: CONTEXT_FOLDING_ENABLED,
+      kbOpts: {
+        kbExpr: EditorContextKeys.editorTextFocus,
+        weight: 100
+        /* KeybindingWeight.EditorContrib */
+      }
+    });
+  }
+  invoke(_foldingController, foldingModel, editor2) {
+    const selectedLines = this.getSelectedLines(editor2);
+    if (selectedLines.length > 0) {
+      const startLineNumber = getParentFoldLine(selectedLines[0], foldingModel);
+      if (startLineNumber !== null) {
+        editor2.setSelection({
+          startLineNumber,
+          startColumn: 1,
+          endLineNumber: startLineNumber,
+          endColumn: 1
+        });
+      }
+    }
+  }
+};
+var GotoPreviousFoldAction = class extends FoldingAction {
+  constructor() {
+    super({
+      id: "editor.gotoPreviousFold",
+      label: localize2(1061, "Go to Previous Folding Range"),
+      precondition: CONTEXT_FOLDING_ENABLED,
+      kbOpts: {
+        kbExpr: EditorContextKeys.editorTextFocus,
+        weight: 100
+        /* KeybindingWeight.EditorContrib */
+      }
+    });
+  }
+  invoke(_foldingController, foldingModel, editor2) {
+    const selectedLines = this.getSelectedLines(editor2);
+    if (selectedLines.length > 0) {
+      const startLineNumber = getPreviousFoldLine(selectedLines[0], foldingModel);
+      if (startLineNumber !== null) {
+        editor2.setSelection({
+          startLineNumber,
+          startColumn: 1,
+          endLineNumber: startLineNumber,
+          endColumn: 1
+        });
+      }
+    }
+  }
+};
+var GotoNextFoldAction = class extends FoldingAction {
+  constructor() {
+    super({
+      id: "editor.gotoNextFold",
+      label: localize2(1062, "Go to Next Folding Range"),
+      precondition: CONTEXT_FOLDING_ENABLED,
+      kbOpts: {
+        kbExpr: EditorContextKeys.editorTextFocus,
+        weight: 100
+        /* KeybindingWeight.EditorContrib */
+      }
+    });
+  }
+  invoke(_foldingController, foldingModel, editor2) {
+    const selectedLines = this.getSelectedLines(editor2);
+    if (selectedLines.length > 0) {
+      const startLineNumber = getNextFoldLine(selectedLines[0], foldingModel);
+      if (startLineNumber !== null) {
+        editor2.setSelection({
+          startLineNumber,
+          startColumn: 1,
+          endLineNumber: startLineNumber,
+          endColumn: 1
+        });
+      }
+    }
+  }
+};
+var FoldRangeFromSelectionAction = class extends FoldingAction {
+  constructor() {
+    super({
+      id: "editor.createFoldingRangeFromSelection",
+      label: localize2(1063, "Create Folding Range from Selection"),
+      precondition: CONTEXT_FOLDING_ENABLED,
+      kbOpts: {
+        kbExpr: EditorContextKeys.editorTextFocus,
+        primary: KeyChord(
+          2048 | 41,
+          2048 | 87
+          /* KeyCode.Comma */
+        ),
+        weight: 100
+        /* KeybindingWeight.EditorContrib */
+      }
+    });
+  }
+  invoke(_foldingController, foldingModel, editor2) {
+    const collapseRanges = [];
+    const selections = editor2.getSelections();
+    if (selections) {
+      for (const selection of selections) {
+        let endLineNumber = selection.endLineNumber;
+        if (selection.endColumn === 1) {
+          --endLineNumber;
+        }
+        if (endLineNumber > selection.startLineNumber) {
+          collapseRanges.push({
+            startLineNumber: selection.startLineNumber,
+            endLineNumber,
+            type: void 0,
+            isCollapsed: true,
+            source: 1
+            /* FoldSource.userDefined */
+          });
+          editor2.setSelection({
+            startLineNumber: selection.startLineNumber,
+            startColumn: 1,
+            endLineNumber: selection.startLineNumber,
+            endColumn: 1
+          });
+        }
+      }
+      if (collapseRanges.length > 0) {
+        collapseRanges.sort((a, b) => {
+          return a.startLineNumber - b.startLineNumber;
+        });
+        const newRanges = FoldingRegions.sanitizeAndMerge(foldingModel.regions, collapseRanges, editor2.getModel()?.getLineCount());
+        foldingModel.updatePost(FoldingRegions.fromFoldRanges(newRanges));
+      }
+    }
+  }
+};
+var RemoveFoldRangeFromSelectionAction = class extends FoldingAction {
+  constructor() {
+    super({
+      id: "editor.removeManualFoldingRanges",
+      label: localize2(1064, "Remove Manual Folding Ranges"),
+      precondition: CONTEXT_FOLDING_ENABLED,
+      kbOpts: {
+        kbExpr: EditorContextKeys.editorTextFocus,
+        primary: KeyChord(
+          2048 | 41,
+          2048 | 89
+          /* KeyCode.Period */
+        ),
+        weight: 100
+        /* KeybindingWeight.EditorContrib */
+      }
+    });
+  }
+  invoke(foldingController, foldingModel, editor2) {
+    const selections = editor2.getSelections();
+    if (selections) {
+      foldingModel.removeManualRanges(selections);
+      foldingController.triggerFoldingModelChanged();
+    }
+  }
+};
+var ToggleImportFoldAction = class extends FoldingAction {
+  constructor() {
+    super({
+      id: "editor.toggleImportFold",
+      label: localize2(1065, "Toggle Import Fold"),
+      precondition: CONTEXT_FOLDING_ENABLED,
+      kbOpts: {
+        kbExpr: EditorContextKeys.editorTextFocus,
+        weight: 100
+        /* KeybindingWeight.EditorContrib */
+      }
+    });
+  }
+  async invoke(foldingController, foldingModel) {
+    const regionsToToggle = [];
+    const regions = foldingModel.regions;
+    for (let i = regions.length - 1; i >= 0; i--) {
+      if (regions.getType(i) === FoldingRangeKind.Imports.value) {
+        regionsToToggle.push(regions.toRegion(i));
+      }
+    }
+    foldingModel.toggleCollapseState(regionsToToggle);
+    foldingController.triggerFoldingModelChanged();
+  }
+};
+registerEditorContribution(
+  FoldingController.ID,
+  FoldingController,
+  0
+  /* EditorContributionInstantiation.Eager */
+);
+registerEditorAction(UnfoldAction);
+registerEditorAction(UnFoldRecursivelyAction);
+registerEditorAction(FoldAction);
+registerEditorAction(FoldRecursivelyAction);
+registerEditorAction(ToggleFoldRecursivelyAction);
+registerEditorAction(FoldAllAction);
+registerEditorAction(UnfoldAllAction);
+registerEditorAction(FoldAllBlockCommentsAction);
+registerEditorAction(FoldAllRegionsAction);
+registerEditorAction(UnfoldAllRegionsAction);
+registerEditorAction(FoldAllExceptAction);
+registerEditorAction(UnfoldAllExceptAction);
+registerEditorAction(ToggleFoldAction);
+registerEditorAction(GotoParentFoldAction);
+registerEditorAction(GotoPreviousFoldAction);
+registerEditorAction(GotoNextFoldAction);
+registerEditorAction(FoldRangeFromSelectionAction);
+registerEditorAction(RemoveFoldRangeFromSelectionAction);
+registerEditorAction(ToggleImportFoldAction);
+for (let i = 1; i <= 7; i++) {
+  registerInstantiatedEditorAction(new FoldLevelAction({
+    id: FoldLevelAction.ID(i),
+    label: localize2(1066, "Fold Level {0}", i),
+    precondition: CONTEXT_FOLDING_ENABLED,
+    kbOpts: {
+      kbExpr: EditorContextKeys.editorTextFocus,
+      primary: KeyChord(2048 | 41, 2048 | 21 + i),
+      weight: 100
+      /* KeybindingWeight.EditorContrib */
+    }
+  }));
+}
+CommandsRegistry.registerCommand("_executeFoldingRangeProvider", async function(accessor, ...args) {
+  const [resource] = args;
+  if (!(resource instanceof URI)) {
+    throw illegalArgument();
+  }
+  const languageFeaturesService = accessor.get(ILanguageFeaturesService);
+  const model = accessor.get(IModelService).getModel(resource);
+  if (!model) {
+    throw illegalArgument();
+  }
+  const configurationService = accessor.get(IConfigurationService);
+  if (!configurationService.getValue("editor.folding", { resource })) {
+    return [];
+  }
+  const languageConfigurationService = accessor.get(ILanguageConfigurationService);
+  const strategy = configurationService.getValue("editor.foldingStrategy", { resource });
+  const foldingLimitReporter = {
+    get limit() {
+      return configurationService.getValue("editor.foldingMaximumRegions", { resource });
+    },
+    update: (computed, limited) => {
+    }
+  };
+  const indentRangeProvider = new IndentRangeProvider(model, languageConfigurationService, foldingLimitReporter);
+  let rangeProvider = indentRangeProvider;
+  if (strategy !== "indentation") {
+    const providers = FoldingController.getFoldingRangeProviders(languageFeaturesService, model);
+    if (providers.length) {
+      rangeProvider = new SyntaxRangeProvider(model, providers, () => {
+      }, foldingLimitReporter, indentRangeProvider);
+    }
+  }
+  const ranges = await rangeProvider.compute(CancellationToken.None);
+  const result = [];
+  try {
+    if (ranges) {
+      for (let i = 0; i < ranges.length; i++) {
+        const type = ranges.getType(i);
+        result.push({ start: ranges.getStartLineNumber(i), end: ranges.getEndLineNumber(i), kind: type ? FoldingRangeKind.fromValue(type) : void 0 });
+      }
+    }
+    return result;
+  } finally {
+    rangeProvider.dispose();
+  }
+});
+
 // node_modules/monaco-editor/esm/vs/languages/definitions/cpp/cpp.js
 var conf = {
   comments: {
@@ -144783,11 +147478,120 @@ var language = {
   }
 };
 
+// src/fold.js
+function indentWidth(line) {
+  let indent = 0;
+  for (let index = 0; index < line.length; index += 1) {
+    const code = line.charCodeAt(index);
+    if (code === 32) indent += 1;
+    else if (code === 9) indent = indent - indent % 4 + 4;
+    else return indent;
+  }
+  return -1;
+}
+function braceRanges(source) {
+  const lines = source.split("\n");
+  const ranges = [];
+  const stack = [];
+  let line = 1;
+  let mode = "code";
+  for (let index = 0; index < source.length; index += 1) {
+    const char = source[index];
+    const next = source[index + 1];
+    if (char === "\n") {
+      line += 1;
+      if (mode === "line") mode = "code";
+      continue;
+    }
+    if (mode === "line") continue;
+    if (mode === "block") {
+      if (char === "*" && next === "/") {
+        mode = "code";
+        index += 1;
+      }
+      continue;
+    }
+    if (mode === "string" || mode === "char") {
+      if (char === "\\") {
+        index += 1;
+        continue;
+      }
+      if (mode === "string" && char === '"' || mode === "char" && char === "'") mode = "code";
+      continue;
+    }
+    if (char === "/" && next === "/") {
+      mode = "line";
+      index += 1;
+      continue;
+    }
+    if (char === "/" && next === "*") {
+      mode = "block";
+      index += 1;
+      continue;
+    }
+    if (char === '"') {
+      mode = "string";
+      continue;
+    }
+    if (char === "'") {
+      mode = "char";
+      continue;
+    }
+    if (char === "{") stack.push(line);
+    else if (char === "}" && stack.length) {
+      const open = stack.pop();
+      let start = open;
+      if ((lines[open - 1] || "").trim() === "{") {
+        let previous = open - 1;
+        while (previous > 0 && !(lines[previous - 1] || "").trim()) previous -= 1;
+        if (previous > 0) start = previous;
+      }
+      if (line > start) ranges.push({ start, end: line });
+    }
+  }
+  return ranges;
+}
+function indentRanges(source) {
+  const lines = source.split("\n");
+  const ranges = [];
+  const previousRegions = [{ indent: -1, endAbove: lines.length + 1, line: lines.length + 1 }];
+  for (let line = lines.length; line > 0; line -= 1) {
+    const indent = indentWidth(lines[line - 1]);
+    if (indent === -1) continue;
+    let previous = previousRegions[previousRegions.length - 1];
+    if (previous.indent > indent) {
+      do {
+        previousRegions.pop();
+        previous = previousRegions[previousRegions.length - 1];
+      } while (previous.indent > indent);
+      const end = previous.endAbove - 1;
+      if (end - line >= 1) ranges.push({ start: line, end });
+    }
+    if (previous.indent === indent) previous.endAbove = line;
+    else previousRegions.push({ indent, endAbove: line, line });
+  }
+  return ranges;
+}
+function foldRanges(source) {
+  const text2 = String(source ?? "");
+  const byStart = /* @__PURE__ */ new Map();
+  for (const range2 of [...braceRanges(text2), ...indentRanges(text2)]) {
+    const existing = byStart.get(range2.start);
+    if (!existing || range2.end > existing.end) byStart.set(range2.start, range2);
+  }
+  return [...byStart.values()].sort((left, right) => left.start - right.start || right.end - left.end);
+}
+
 // src/monaco-entry.js
 globalThis.monaco = editor_api_exports;
 languages.register({ id: "cpp", extensions: [".cpp", ".cc", ".h", ".hpp"], aliases: ["C++", "cpp"] });
 languages.setLanguageConfiguration("cpp", conf);
 languages.setMonarchTokensProvider("cpp", language);
+languages.registerFoldingRangeProvider("cpp", {
+  provideFoldingRanges(model) {
+    return foldRanges(model.getValue());
+  }
+});
 var workerReady = false;
 function ensureWorker() {
   if (workerReady) return;
@@ -144798,7 +147602,7 @@ function ensureWorker() {
     }
   };
 }
-function createCppEditor(element, value, onChange, onBreakpoints) {
+function createCppEditor(element, value, onChange, onBreakpoints, options = {}) {
   ensureWorker();
   element.replaceChildren();
   const editor2 = editor.create(element, {
@@ -144806,7 +147610,7 @@ function createCppEditor(element, value, onChange, onBreakpoints) {
     language: "cpp",
     theme: "vs-dark",
     automaticLayout: true,
-    fontSize: 14,
+    fontSize: options.fontSize || 14,
     fontFamily: "Menlo, Consolas, 'Courier New', monospace",
     fontLigatures: false,
     minimap: { enabled: false },
@@ -144822,6 +147626,13 @@ function createCppEditor(element, value, onChange, onBreakpoints) {
     padding: { top: 8, bottom: 8 },
     overviewRulerLanes: 0,
     glyphMargin: true,
+    lineDecorationsWidth: 16,
+    folding: true,
+    foldingStrategy: "auto",
+    showFoldingControls: "always",
+    foldingHighlight: true,
+    unfoldOnClickAfterEndOfLine: true,
+    mouseWheelZoom: true,
     hideCursorInOverviewRuler: true,
     scrollbar: { vertical: "visible", horizontal: "visible", verticalScrollbarSize: 10, horizontalScrollbarSize: 10 }
   });
@@ -144870,6 +147681,11 @@ function createCppEditor(element, value, onChange, onBreakpoints) {
   editor2.onMouseLeave(() => {
     hoverDecorations = editor2.deltaDecorations(hoverDecorations, []);
   });
+  editor2.onDidChangeConfiguration((event) => {
+    if (event.hasChanged(editor.EditorOption.fontSize)) {
+      options.onFontSize?.(editor2.getOption(editor.EditorOption.fontSize));
+    }
+  });
   return {
     getValue: () => editor2.getValue(),
     layout: () => editor2.layout(),
@@ -144893,11 +147709,12 @@ function createCppEditor(element, value, onChange, onBreakpoints) {
       editor2.revealLine(line);
     },
     focus: () => editor2.focus(),
+    setFontSize(size) {
+      editor2.updateOptions({ fontSize: size });
+      editor2.layout();
+    },
     setCompact(compact) {
-      editor2.updateOptions({
-        fontSize: compact ? 12 : 14,
-        wordWrap: compact ? "on" : "off"
-      });
+      editor2.updateOptions({ wordWrap: compact ? "on" : "off" });
       editor2.layout();
     },
     getBreakpoints: () => breakpointLines.slice(),

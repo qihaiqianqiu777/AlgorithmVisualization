@@ -40,6 +40,8 @@ import {
 } from "./files.js";
 import { toNorm } from "./geometry.js";
 import { BUBBLE_SOURCE, LiveCodeError, QUEUE_BFS_SOURCE, STACK_DFS_SOURCE, canvasMode, drawSpecFromSource, previewTable, runLiveCode, syncGraphSource } from "./fluxa-runner.js";
+import { FONT_MAX, FONT_MIN, FONT_STEP, clampFontSize, loadFontSize, saveFontSize } from "./editor-prefs.js";
+import { expandAround, foldRanges, hiddenLines } from "./fold.js";
 import { DEFAULT_SPLIT, clampShare, loadSplit, saveSplit, shareFromPointer } from "./split.js";
 import {
     addEdge,
@@ -111,6 +113,10 @@ const state = {
     lastTap: null,
     keep: null,
     codeAlgo: null,
+    codeRanges: [],
+    codeCollapsed: new Set(),
+    codeFolds: new Map(),
+    fontSize: loadFontSize(localStorage),
     chromeDirty: true,
     liveError: null,
     liveKind: "array",
@@ -1197,6 +1203,63 @@ function renderOptions() {
     }
 }
 
+function applyCodeFolds() {
+    const hidden = hiddenLines(state.codeRanges, state.codeCollapsed);
+    [...codeList.children].forEach((item, index) => {
+        const line = index + 1;
+        item.hidden = hidden.has(line);
+        const toggle = item.querySelector(".fold-toggle");
+        const ellipsis = item.querySelector(".fold-ellipsis");
+        if (!toggle) return;
+        const collapsed = state.codeCollapsed.has(line);
+        toggle.textContent = collapsed ? "▸" : "▾";
+        toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+        toggle.setAttribute("aria-label", collapsed ? "展开这段代码" : "折叠这段代码");
+        if (ellipsis) ellipsis.hidden = !collapsed;
+    });
+}
+
+function buildCodeList(lines) {
+    state.codeRanges = foldRanges(lines.join("\n"));
+    const starts = new Set(state.codeRanges.map((range) => range.start));
+    codeList.replaceChildren();
+    lines.forEach((text, index) => {
+        const item = document.createElement("li");
+        const gutter = document.createElement("span");
+        gutter.className = "code-gutter";
+        gutter.textContent = String(index + 1);
+        const start = index + 1;
+        if (starts.has(start)) {
+            const toggle = document.createElement("button");
+            toggle.type = "button";
+            toggle.className = "fold-toggle";
+            toggle.dataset.fold = String(start);
+            item.append(gutter, toggle);
+            const body = document.createElement("span");
+            body.className = "code-text";
+            body.textContent = text;
+            const ellipsis = document.createElement("button");
+            ellipsis.type = "button";
+            ellipsis.className = "fold-ellipsis";
+            ellipsis.dataset.fold = String(start);
+            ellipsis.textContent = "…";
+            ellipsis.hidden = true;
+            ellipsis.setAttribute("aria-label", "展开这段代码");
+            item.append(body, ellipsis);
+        } else {
+            const pad = document.createElement("span");
+            pad.className = "fold-pad";
+            pad.setAttribute("aria-hidden", "true");
+            const body = document.createElement("span");
+            body.className = "code-text";
+            body.textContent = text;
+            item.append(gutter, pad, body);
+        }
+        codeList.append(item);
+    });
+    applyCodeFolds();
+}
+
 function renderCode(line) {
     if (state.algo?.id === "live") {
         positionEditorHighlight(line);
@@ -1207,18 +1270,24 @@ function renderCode(line) {
     const offset = presented?.offset || 0;
     const shown = line >= 0 ? line + offset : -1;
     if (state.codeAlgo !== state.algo.id) {
-        codeList.replaceChildren();
-        lines.forEach((text) => {
-            const item = document.createElement("li");
-            item.textContent = text;
-            codeList.append(item);
-        });
+        state.codeCollapsed = new Set(state.codeFolds.get(state.algo.id) || []);
+        buildCodeList(lines);
         state.codeAlgo = state.algo.id;
+    }
+    if (shown >= 0) {
+        const opened = expandAround(state.codeRanges, state.codeCollapsed, shown + 1);
+        if (opened.size !== state.codeCollapsed.size) {
+            state.codeCollapsed = opened;
+            state.codeFolds.set(state.algo.id, opened);
+            applyCodeFolds();
+        }
     }
     [...codeList.children].forEach((item, index) => {
         item.classList.toggle("is-current", index === shown);
     });
-    if (shown >= 0) codeList.children[shown]?.scrollIntoView({ block: "nearest" });
+    if (shown >= 0 && !codeList.children[shown]?.hidden) {
+        codeList.children[shown]?.scrollIntoView({ block: "nearest" });
+    }
 }
 
 function addStat(name, value) {
@@ -2065,6 +2134,24 @@ function loadLiveExample(source) {
     renderLegend();
 }
 
+function paintFontControls() {
+    const readout = document.querySelector("#font-size");
+    const down = document.querySelector("#font-down");
+    const up = document.querySelector("#font-up");
+    if (readout) readout.textContent = String(state.fontSize);
+    if (down) down.disabled = state.fontSize <= FONT_MIN;
+    if (up) up.disabled = state.fontSize >= FONT_MAX;
+    codeList.style.fontSize = `${state.fontSize}px`;
+}
+
+function applyFontSize(size, fromEditor = false) {
+    const next = clampFontSize(size);
+    state.fontSize = next;
+    paintFontControls();
+    if (!fromEditor || size !== next) state.monaco?.setFontSize(next);
+    try { saveFontSize(localStorage, next); } catch { /* 字号这次没写进本地存储。 */ }
+}
+
 async function ensureMonaco(initial) {
     if (state.monaco) return state.monaco;
     const module = await import("../vendor/monaco.js");
@@ -2078,7 +2165,10 @@ async function ensureMonaco(initial) {
             if (generation !== state.liveGeneration || state.algo?.id !== "live") return;
             compileLive(false);
         }, 450);
-    }, (lines) => rememberBreakpoints(lines));
+    }, (lines) => rememberBreakpoints(lines), {
+        fontSize: state.fontSize,
+        onFontSize: (size) => applyFontSize(size, true),
+    });
     return state.monaco;
 }
 
@@ -2320,6 +2410,22 @@ function renderStepTable() {
         body.append(row);
     }
 }
+
+codeList.addEventListener("click", (event) => {
+    const target = event.target.closest("[data-fold]");
+    if (!target || state.algo?.id === "live") return;
+    const start = Number(target.dataset.fold);
+    const next = new Set(state.codeCollapsed);
+    if (next.has(start)) next.delete(start);
+    else next.add(start);
+    state.codeCollapsed = next;
+    state.codeFolds.set(state.algo.id, next);
+    applyCodeFolds();
+});
+
+document.querySelector("#font-down")?.addEventListener("click", () => applyFontSize(state.fontSize - FONT_STEP));
+document.querySelector("#font-up")?.addEventListener("click", () => applyFontSize(state.fontSize + FONT_STEP));
+paintFontControls();
 
 if (!localStorage.getItem("algviz.hint.v1")) {
     const bubble = document.querySelector("#shortcut-bubble");

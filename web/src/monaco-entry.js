@@ -1,10 +1,18 @@
 import * as monaco from "../node_modules/monaco-editor/esm/vs/editor/editor.api.js";
+import "../node_modules/monaco-editor/esm/vs/editor/contrib/folding/browser/folding.js";
+import "../node_modules/monaco-editor/esm/vs/base/browser/ui/codicons/codicon/codicon.css";
 import { conf, language } from "../node_modules/monaco-editor/esm/vs/languages/definitions/cpp/cpp.js";
+import { foldRanges } from "./fold.js";
 
 globalThis.monaco = monaco;
 monaco.languages.register({ id: "cpp", extensions: [".cpp", ".cc", ".h", ".hpp"], aliases: ["C++", "cpp"] });
 monaco.languages.setLanguageConfiguration("cpp", conf);
 monaco.languages.setMonarchTokensProvider("cpp", language);
+monaco.languages.registerFoldingRangeProvider("cpp", {
+    provideFoldingRanges(model) {
+        return foldRanges(model.getValue());
+    },
+});
 
 let workerReady = false;
 
@@ -18,7 +26,7 @@ function ensureWorker() {
     };
 }
 
-export function createCppEditor(element, value, onChange, onBreakpoints) {
+export function createCppEditor(element, value, onChange, onBreakpoints, options = {}) {
     ensureWorker();
     element.replaceChildren();
     const editor = monaco.editor.create(element, {
@@ -26,7 +34,7 @@ export function createCppEditor(element, value, onChange, onBreakpoints) {
         language: "cpp",
         theme: "vs-dark",
         automaticLayout: true,
-        fontSize: 14,
+        fontSize: options.fontSize || 14,
         fontFamily: "Menlo, Consolas, 'Courier New', monospace",
         fontLigatures: false,
         minimap: { enabled: false },
@@ -42,6 +50,13 @@ export function createCppEditor(element, value, onChange, onBreakpoints) {
         padding: { top: 8, bottom: 8 },
         overviewRulerLanes: 0,
         glyphMargin: true,
+        lineDecorationsWidth: 16,
+        folding: true,
+        foldingStrategy: "auto",
+        showFoldingControls: "always",
+        foldingHighlight: true,
+        unfoldOnClickAfterEndOfLine: true,
+        mouseWheelZoom: true,
         hideCursorInOverviewRuler: true,
         scrollbar: { vertical: "visible", horizontal: "visible", verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
     });
@@ -90,6 +105,11 @@ export function createCppEditor(element, value, onChange, onBreakpoints) {
     editor.onMouseLeave(() => {
         hoverDecorations = editor.deltaDecorations(hoverDecorations, []);
     });
+    editor.onDidChangeConfiguration((event) => {
+        if (event.hasChanged(monaco.editor.EditorOption.fontSize)) {
+            options.onFontSize?.(editor.getOption(monaco.editor.EditorOption.fontSize));
+        }
+    });
     return {
         getValue: () => editor.getValue(),
         layout: () => editor.layout(),
@@ -113,11 +133,12 @@ export function createCppEditor(element, value, onChange, onBreakpoints) {
             editor.revealLine(line);
         },
         focus: () => editor.focus(),
+        setFontSize(size) {
+            editor.updateOptions({ fontSize: size });
+            editor.layout();
+        },
         setCompact(compact) {
-            editor.updateOptions({
-                fontSize: compact ? 12 : 14,
-                wordWrap: compact ? "on" : "off",
-            });
+            editor.updateOptions({ wordWrap: compact ? "on" : "off" });
             editor.layout();
         },
         getBreakpoints: () => breakpointLines.slice(),

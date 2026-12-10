@@ -8,6 +8,13 @@
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="styles.css">
     <link rel="stylesheet" href="vendor/monaco.css">
+    <style>
+        .monaco-editor {
+            --vscode-editorGutter-foldingControlForeground: #c5c5c5;
+            --vscode-editor-foldPlaceholderForeground: #808080;
+        }
+        .monaco-editor .lines-decorations { background: #1e1e1e; }
+    </style>
 </head>
 <body>
     <div class="ide">
@@ -70,6 +77,11 @@
                     <aside class="panel code-panel">
                         <div class="panel-bar">
                             <h2 id="code-heading">代码</h2>
+                            <div class="font-size" role="group" aria-label="代码字号">
+                                <button type="button" id="font-down" title="减小字号" aria-label="减小字号">A−</button>
+                                <span id="font-size">14</span>
+                                <button type="button" id="font-up" title="增大字号" aria-label="增大字号">A+</button>
+                            </div>
                             <div id="editor-actions" class="editor-actions" hidden>
                                 <button type="button" id="copy-code" title="复制当前代码"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3 11V3h8" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>复制</button>
                                 <button type="button" id="download-code" title="下载成 .cpp 文件"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M5 7l3 3 3-3M3 13h10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>下载</button>
@@ -82,7 +94,7 @@
                             <p id="editor-error" class="editor-error" role="alert" hidden></p>
                             <details class="editor-help">
                                 <summary>这段 C++ 能写什么</summary>
-                                <p>编辑器是 Monaco，和 VS Code 一样，有语法高亮、括号配对、自动缩进和查找替换（Ctrl+F）。代码由 Fluxa-WebCP 在浏览器里解释，不是本机的 g++。</p>
+                                <p>编辑器是 Monaco，和 VS Code 一样，有语法高亮、括号配对、自动缩进和查找替换（Ctrl+F）。行号旁边的箭头可以折叠函数、循环和花括号里的代码，再点一次展开。代码栏的 A− / A+ 改字号，刷新后还记得。按住 Ctrl 滚动滚轮也可以改字号。代码由 Fluxa-WebCP 在浏览器里解释，不是本机的 g++。</p>
                                 <p>可以用 <code>int</code>、<code>long long</code>、<code>double</code>、<code>bool</code>、<code>char</code>、<code>string</code>、<code>vector</code>、<code>map</code>、<code>pair</code>、<code>tuple</code>、指针和引用，也可以写自己的函数和递归。<code>if</code>、<code>for</code>、<code>while</code>、范围 for、<code>cin</code> / <code>cout</code>、<code>swap</code>、<code>sort</code>、<code>#include</code>、<code>#define</code> 都可以。</p>
                                 <p>任意 <code>vector&lt;int&gt;</code> 都会画成柱子，不看变量名。有好几个时，被下标用得最多的那个画成柱子，其余的画在下面并标出名字。可以用 <code>// @algviz draw: 名字</code> 指定柱子。<code>queue&lt;int&gt;</code> 和 <code>stack&lt;int&gt;</code> 按类型画成格子。图里的 <code>bool</code> 数组写成 <code>true</code> 的下标会把对应节点标成已访问，<code>visit(u)</code> 也会。点行号左边可以下断点，播放到那一行会停下。报错会标在需要修改的那一行，并画红色波浪线。</p>
                                 <p>不支持 <code>struct</code> / <code>class</code>、<code>new</code> / <code>delete</code>。同一步停太久会当成死循环停下来，页面不会卡住。</p>
