@@ -1,3 +1,0 @@
-G:/CPLUSPLUSItem/AlgorithmVisualization/build-ucrt/CMakeFiles/AlgorithmVisualization.dir
-G:/CPLUSPLUSItem/AlgorithmVisualization/build-ucrt/CMakeFiles/edit_cache.dir
-G:/CPLUSPLUSItem/AlgorithmVisualization/build-ucrt/CMakeFiles/rebuild_cache.dir

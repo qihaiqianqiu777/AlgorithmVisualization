@@ -1,0 +1,16 @@
+{
+  "name": "algorithm-visualization-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "fluxa-webcp": "2.0.0",
+    "monaco-editor": "0.58.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}

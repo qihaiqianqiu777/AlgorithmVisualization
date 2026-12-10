@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#1e1e1e">
+    <title>算法可视化</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="vendor/monaco.css">
+    <style>
+        .monaco-editor {
+            --vscode-editorGutter-foldingControlForeground: #c5c5c5;
+            --vscode-editor-foldPlaceholderForeground: #808080;
+        }
+        .monaco-editor .lines-decorations { background: #1e1e1e; }
+    </style>
+</head>
+<body>
+    <div class="ide">
+        <nav class="activity" aria-label="活动栏">
+            <button type="button" id="activity-files" class="is-on" title="资源管理器" aria-label="资源管理器">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+            </button>
+            <div class="activity-spacer"></div>
+            <a class="activity-mark" href="#/" title="算法可视化">AV</a>
+        </nav>
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-head">资源管理器</div>
+            <div class="sidebar-section">算法可视化</div>
+            <div id="file-tree"></div>
+            <input id="open-cpp" type="file" accept=".cpp,.cc,.cxx,.h,.hpp,text/plain" hidden>
+            <div id="drag-ghost" class="drag-ghost" hidden></div>
+        </aside>
+        <div class="workbench">
+            <div class="titlebar">
+                <button type="button" id="sidebar-toggle" class="sidebar-toggle" aria-label="切换侧边栏">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+                </button>
+                <div id="tabs" class="tabs"></div>
+            </div>
+            <main id="welcome" class="welcome">
+                <div id="welcome-list" class="welcome-list"></div>
+            </main>
+            <main id="stage" class="stage" hidden>
+                <section class="stage-intro">
+                    <div>
+                        <p id="algo-kicker" class="kicker"></p>
+                        <h1 id="algo-title"></h1>
+                        <p id="algo-subtitle"></p>
+                    </div>
+                    <div id="algo-options" class="options"></div>
+                </section>
+                <div class="workspace">
+                    <div id="splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="调整代码区和绘图区" aria-valuemin="20" aria-valuemax="80" title="拖动调整大小，双击恢复"></div>
+                    <section class="panel canvas-panel">
+                        <div class="panel-bar">
+                            <div id="tools" class="tools"></div>
+                            <p id="status" class="status" role="status"></p>
+                        </div>
+                        <div class="panel-toggles">
+                            <button type="button" id="toggle-legend">图例</button>
+                            <button type="button" id="toggle-vars">变量</button>
+                            <button type="button" id="toggle-help">语法</button>
+                            <button type="button" id="toggle-steps">步骤表</button>
+                            <button type="button" id="share-code">分享</button>
+                            <button type="button" id="export-png">导出图</button>
+                            <button type="button" id="export-json">导出步骤</button>
+                        </div>
+                        <div class="canvas-wrap">
+                            <p id="preview-badge" class="preview-badge" hidden>预览 · 第 0 步</p>
+                            <canvas id="board" aria-label="算法画布"></canvas>
+                        </div>
+                        <p id="caption" class="caption"></p>
+                        <div id="legend" class="legend"></div>
+                    </section>
+                    <aside class="panel code-panel">
+                        <div class="panel-bar">
+                            <h2 id="code-heading">代码</h2>
+                            <div class="font-size" role="group" aria-label="代码字号">
+                                <button type="button" id="font-down" title="减小字号" aria-label="减小字号">A−</button>
+                                <span id="font-size">14</span>
+                                <button type="button" id="font-up" title="增大字号" aria-label="增大字号">A+</button>
+                            </div>
+                            <div id="editor-actions" class="editor-actions" hidden>
+                                <button type="button" id="copy-code" title="复制当前代码"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3 11V3h8" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>复制</button>
+                                <button type="button" id="download-code" title="下载成 .cpp 文件"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M5 7l3 3 3-3M3 13h10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>下载</button>
+                            </div>
+                            <p id="progress" class="progress">0 / 0</p>
+                        </div>
+                        <div id="editor-wrap" hidden>
+                            <p class="cap-line">支持 int、vector、map、函数和递归。暂不支持 struct、class、new、delete。只运行当前这一个文件。断点只在这里可用，点行号左侧放下。</p>
+                            <div id="monaco">编辑器加载中…</div>
+                            <p id="editor-error" class="editor-error" role="alert" hidden></p>
+                            <details class="editor-help">
+                                <summary>这段 C++ 能写什么</summary>
+                                <p>编辑器是 Monaco，和 VS Code 一样，有语法高亮、括号配对、自动缩进和查找替换（Ctrl+F）。行号旁边的箭头可以折叠函数、循环和花括号里的代码，再点一次展开。代码栏的 A− / A+ 改字号，刷新后还记得。按住 Ctrl 滚动滚轮也可以改字号。代码由 Fluxa-WebCP 在浏览器里解释，不是本机的 g++。</p>
+                                <p>可以用 <code>int</code>、<code>long long</code>、<code>double</code>、<code>bool</code>、<code>char</code>、<code>string</code>、<code>vector</code>、<code>map</code>、<code>pair</code>、<code>tuple</code>、指针和引用，也可以写自己的函数和递归。<code>if</code>、<code>for</code>、<code>while</code>、范围 for、<code>cin</code> / <code>cout</code>、<code>swap</code>、<code>sort</code>、<code>#include</code>、<code>#define</code> 都可以。</p>
+                                <p>任意 <code>vector&lt;int&gt;</code> 都会画成柱子，不看变量名。有好几个时，被下标用得最多的那个画成柱子，其余的画在下面并标出名字。可以用 <code>// @algviz draw: 名字</code> 指定柱子。<code>queue&lt;int&gt;</code> 和 <code>stack&lt;int&gt;</code> 按类型画成格子。图里的 <code>bool</code> 数组写成 <code>true</code> 的下标会把对应节点标成已访问，<code>visit(u)</code> 也会。点行号左边可以下断点，播放到那一行会停下。报错会标在需要修改的那一行，并画红色波浪线。</p>
+                                <p>不支持 <code>struct</code> / <code>class</code>、<code>new</code> / <code>delete</code>。同一步停太久会当成死循环停下来，页面不会卡住。</p>
+                            </details>
+                        </div>
+                        <ol id="code-list"></ol>
+                        <section id="var-panel" class="var-panel" hidden>
+                            <h2>变量</h2>
+                            <label class="condition">条件
+                                <input id="condition" type="text" placeholder="例如 i == 5 或 arr[2] > 10" aria-label="条件断点">
+                            </label>
+                            <div class="condition-row">
+                                <label>第 <input id="hit-count" type="number" min="1" value="1" aria-label="第几次成立才停下"> 次停</label>
+                                <label><input id="log-only" type="checkbox"> 只记录</label>
+                            </div>
+                            <label class="condition">监视
+                                <input id="watch" type="text" placeholder="例如 arr[0]" aria-label="监视表达式">
+                            </label>
+                            <p id="watch-value" class="watch-value"></p>
+                            <p id="condition-note" class="condition-note"></p>
+                            <ol id="log-list" class="log-list"></ol>
+                            <div id="var-list"></div>
+                        </section>
+                        <dl id="stats" class="stats"></dl>
+                    </aside>
+                </div>
+                <div class="view-switch">
+                    <button type="button" id="show-code">代码</button>
+                    <button type="button" id="show-board">画面</button>
+                    <button type="button" id="show-both">一起看</button>
+                </div>
+                <section class="transport" aria-label="播放控制">
+                    <div class="transport-main">
+                        <div class="transport-buttons">
+                            <button type="button" data-action="reset" title="重置（R）" aria-label="重置" aria-keyshortcuts="R">
+                                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.2-3.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M3.1 2.6v3.1h3.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            </button>
+                            <span class="transport-gap" aria-hidden="true"></span>
+                            <button type="button" data-action="backstep" title="上一步（左方向键）" aria-label="上一步" aria-keyshortcuts="ArrowLeft">
+                                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 3.2 5.2 8 11 12.8Z"/></svg>
+                            </button>
+                            <button type="button" data-action="play" class="is-toggle" title="播放或暂停（空格）" aria-label="播放" aria-keyshortcuts="Space">
+                                <svg class="icon-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.2 3.1 12.6 8 5.2 12.9Z"/></svg>
+                                <svg class="icon-pause is-off" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 3h3v10h-3zm6 0h3v10h-3z"/></svg>
+                            </button>
+                            <button type="button" data-action="step" title="下一步，进入函数（右方向键）" aria-label="下一步" aria-keyshortcuts="ArrowRight">
+                                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 3.2 9.2 8 3.6 12.8Z"/><path d="M11 3.2h1.8v9.6H11z"/></svg>
+                            </button>
+                            <button type="button" class="live-only text-control" data-action="over" title="步过：跑完当前这一层调用" aria-label="步过">步过</button>
+                            <button type="button" class="live-only text-control" data-action="out" title="步出：跑到调用者" aria-label="步出">步出</button>
+                        </div>
+                        <div class="step-readout">
+                            <div id="step-label" class="step-label">第 0 / 0 步</div>
+                            <input id="step-range" type="range" min="0" max="1" value="0" aria-label="拖动跳到某一步">
+                        </div>
+                    </div>
+                    <label class="speed">
+                        速度
+                        <input id="speed" type="range" min="0.25" max="3" step="0.25" value="0.5">
+                        <span id="speed-label">0.5×</span>
+                    </label>
+                </section>
+                <p id="shortcut-bubble" class="shortcut-bubble" hidden>空格播放，左右方向键单步，R 重置。点行号左侧放断点。</p>
+                <p class="key-hint">空格播放或暂停，左右方向键单步，R 重置。编辑器里 Ctrl+F 查找。断点只在实时编辑里可用。</p>
+                <div id="step-table" class="step-table" hidden>
+                    <table>
+                        <caption>步骤表</caption>
+                        <thead><tr><th>步</th><th>行</th><th>动作</th><th>调用栈</th></tr></thead>
+                        <tbody id="step-rows"></tbody>
+                    </table>
+                </div>
+                <div id="step-live" class="sr-only" aria-live="polite"></div>
+            </main>
+        </div>
+        <footer class="statusbar">
+            <span id="status-file">就绪</span>
+            <span id="status-errors"></span>
+            <span>C++</span>
+        </footer>
+    </div>
+    <script type="module" src="src/main.js"></script>
+</body>
+</html>
