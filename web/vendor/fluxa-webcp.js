@@ -1788,7 +1788,8 @@ class InterpreterRuntimeCore {
         if (top !== undefined) {
             top.line = location.line;
         }
-        const debugInfo = this.buildDebugInfo();
+        const capture = this.options.statementDebug !== true || kind === "statement";
+        const debugInfo = capture ? this.buildDebugInfo() : null;
         const action = this.options.onStep?.({
             line: location.line,
             kind,
@@ -1801,7 +1802,7 @@ class InterpreterRuntimeCore {
             debugInfo,
         });
         if (action === "pause") {
-            throw new PauseTrap(this.stepCount, "step", debugInfo);
+            throw new PauseTrap(this.stepCount, "step", debugInfo ?? this.buildDebugInfo());
         }
     }
     fail(message, line) {
@@ -3396,6 +3397,7 @@ class Interpreter extends InterpreterEvaluator {
     }
     executeStatement(stmt) {
         this.step(stmt, "statement");
+        try {
         switch (stmt.kind) {
             case "BlockStmt":
                 this.executeBlock(stmt, true);
@@ -3538,6 +3540,10 @@ class Interpreter extends InterpreterEvaluator {
                     this.evaluateExpr(expr);
                 }
                 return;
+        }
+        }
+        finally {
+            this.step(stmt, "statement");
         }
     }
     applyIomanipulator(expr, fmt) {
@@ -7427,6 +7433,58 @@ class DebugSession {
     }
     run() {
         return this.resume({ kind: "run", breakpoints: new Set(this.breakpoints) });
+    }
+    traceStatements(onStatement, maxSteps = 80000) {
+        const compiled = compile(this.source);
+        if (!compiled.ok) {
+            const state = {
+                status: "error",
+                currentLine: compiled.errors[0]?.line ?? 1,
+                callStack: [],
+                output: { stdout: "", stderr: "" },
+                error: createCompileErrorInfo(compiled.errors, DEFAULT_SOURCE_FILENAME),
+                localVars: [],
+                globalVars: [],
+                arrays: [],
+                watchList: [],
+                input: { tokens: [], nextIndex: 0 },
+                executionRange: null,
+                stepCount: 0,
+                pauseReason: null,
+            };
+            this.state = state;
+            return { state, limited: false };
+        }
+        let limited = false;
+        const result = runProgram(compiled.program, this.input, {
+            statementDebug: true,
+            onStep: (step) => {
+                if (step.stepCount > maxSteps) {
+                    limited = true;
+                    return "pause";
+                }
+                if (step.kind !== "statement" || !step.debugInfo) return;
+                const action = onStatement({
+                    status: "paused",
+                    currentLine: step.debugInfo.currentLine,
+                    callStack: step.debugInfo.callStack,
+                    output: { stdout: "", stderr: "" },
+                    error: null,
+                    localVars: step.debugInfo.localVars,
+                    globalVars: step.debugInfo.globalVars,
+                    arrays: step.debugInfo.arrays,
+                    watchList: [],
+                    input: step.debugInfo.input,
+                    executionRange: step.debugInfo.executionRange,
+                    stepCount: step.stepCount,
+                    pauseReason: "step",
+                });
+                if (action === "pause") return "pause";
+            },
+        });
+        const state = buildDebugState(result, limited ? "limit" : result.status === "paused" ? "step" : null, result.stepCount);
+        this.state = state;
+        return { state, limited };
     }
     pause() {
         if (this.state.status === "running") {

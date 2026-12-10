@@ -444,6 +444,7 @@ export function drawTable(ctx, width, height, table) {
     const cellW = Math.max(22, Math.min(64, (width - label - 16 - gap * cols) / cols));
     const cellH = Math.max(22, Math.min(48, (height - label - 16 - gap * rows.length) / rows.length));
     const focus = new Set((table.focus || []).map(([row, column]) => `${row},${column}`));
+    const rounded = rows.length * cols <= 80;
     ctx.font = "12px WenQuanYi Micro Hei, PingFang SC, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -459,8 +460,10 @@ export function drawTable(ctx, width, height, table) {
             const x = label + column * (cellW + gap);
             const hot = focus.has(`${rowIndex},${column}`);
             ctx.fillStyle = hot ? "#f1c40f" : "#2f80ed";
-            roundRect(ctx, x, y, cellW, cellH, 4);
-            ctx.fill();
+            if (rounded) {
+                roundRect(ctx, x, y, cellW, cellH, 4);
+                ctx.fill();
+            } else ctx.fillRect(x, y, cellW, cellH);
             const value = row[column];
             ctx.fillStyle = hot ? "#1c2834" : "#ffffff";
             ctx.fillText(value == null || Number.isNaN(value) ? "" : String(value), x + cellW / 2, y + cellH / 2);

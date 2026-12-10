@@ -202,6 +202,29 @@ int main() {
     assert.ok(result.ops.some((step) => step.table?.focus?.length));
 });
 
+test("12×12 的二维表一次跑完，并且格子会一步一步写出来", () => {
+    const n = 12;
+    const source = `#include <bits/stdc++.h>
+using namespace std;
+int main() {
+    vector<vector<int>> dp(${n});
+    for (int i = 0; i < ${n}; ++i) dp[i] = vector<int>(${n});
+    for (int i = 0; i < ${n}; ++i) dp[i][0] = 1;
+    for (int j = 0; j < ${n}; ++j) dp[0][j] = 1;
+    for (int i = 1; i < ${n}; ++i)
+        for (int j = 1; j < ${n}; ++j)
+            dp[i][j] = dp[i - 1][j] + dp[i][j - 1];
+    return 0;
+}`;
+    const started = performance.now();
+    const result = runLiveCode(source);
+    const elapsed = performance.now() - started;
+    assert.ok(elapsed < 2000, `生成用了 ${elapsed.toFixed(0)} 毫秒`);
+    const tables = result.ops.filter((step) => step.table);
+    assert.ok(tables.length > 100);
+    assert.equal(tables.at(-1).table.rows[n - 1][n - 1], 705432);
+});
+
 test("queue 和 stack 认的是类型，不认变量名", () => {
     const queueSource = `#include <bits/stdc++.h>
 using namespace std;

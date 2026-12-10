@@ -206,14 +206,15 @@ function commitLiveGraph(message) {
         state.livePositions = null;
         compileLive(false);
         state.message = result.reason;
-        state.chromeDirty = true;
+        markDirty();
         return;
     }
+    state.editorLine = -1;
     state.monaco.setValue(result.source);
     persistEditor();
     compileLive(false);
     state.message = message || "图已写回代码，并重新运行。";
-    state.chromeDirty = true;
+    markDirty();
 }
 
 function changedGraph(message) {
@@ -237,7 +238,7 @@ function lockNotice(detail, apply) {
     const total = state.prepared ? state.ops.length : 0;
     state.message = `动画停在第 ${state.cursor} / ${total} 步，画面还绑着这一步，所以先不能改。${detail}`;
     state.pendingEdit = apply || null;
-    state.chromeDirty = true;
+    markDirty();
 }
 
 function syncConditionWas() {
@@ -303,7 +304,7 @@ function invalidate() {
     state.ops = [];
     state.cursor = 0;
     state.visual = freshVisual();
-    state.chromeDirty = true;
+    markDirty();
 }
 
 function metricsNow() {
@@ -376,7 +377,7 @@ function openAlgo(algo, keep = null) {
     document.title = `${algo.name} · 算法可视化`;
     prepare();
     renderStageChrome();
-    state.chromeDirty = true;
+    markDirty();
 }
 
 function buildOps() {
@@ -397,7 +398,7 @@ function prepare() {
     state.cursor = 0;
     state.visual = freshVisual();
     state.prepared = true;
-    state.chromeDirty = true;
+    markDirty();
     return state.ops.length > 0;
 }
 
@@ -423,7 +424,7 @@ function replayTo(cursor) {
     state.cursor = cursor;
     state.breakArmed = BREAK_CLEAR;
     syncConditionWas();
-    state.chromeDirty = true;
+    markDirty();
     rememberCursor();
 }
 
@@ -431,25 +432,25 @@ function play() {
     state.message = "";
     if (state.algo.id === "live" && state.liveError) {
         state.message = formatLiveError(state.liveError);
-        state.chromeDirty = true;
+        markDirty();
         return;
     }
     if (!prepare()) {
         state.message = state.algo.kind === "graph" ? "至少加一个节点，才能运行。" : "先生成一组数据。";
-        state.chromeDirty = true;
+        markDirty();
         return;
     }
     if (state.cursor >= state.ops.length) replayTo(0);
     state.breakArmed = BREAK_CLEAR;
     state.playing = true;
     state.wait = 0;
-    state.chromeDirty = true;
+    markDirty();
 }
 
 function pause() {
     state.playing = false;
     state.wait = 0;
-    state.chromeDirty = true;
+    markDirty();
 }
 
 function step() {
@@ -457,12 +458,12 @@ function step() {
     if (state.playing) return;
     if (state.algo.id === "live" && state.liveError) {
         state.message = formatLiveError(state.liveError);
-        state.chromeDirty = true;
+        markDirty();
         return;
     }
     if (!prepare()) {
         state.message = state.algo.kind === "graph" ? "至少加一个节点，才能运行。" : "先生成一组数据。";
-        state.chromeDirty = true;
+        markDirty();
         return;
     }
     if (state.cursor >= state.ops.length) return;
@@ -470,7 +471,7 @@ function step() {
     applyOne(state.ops[state.cursor], true);
     state.cursor += 1;
     syncConditionWas();
-    state.chromeDirty = true;
+    markDirty();
     rememberCursor();
 }
 
@@ -501,7 +502,7 @@ function reset() {
     } else {
         replayTo(0);
     }
-    state.chromeDirty = true;
+    markDirty();
     rememberCursor();
 }
 
@@ -722,7 +723,7 @@ function renameGroupButton(groupId) {
             if (!result.ok) state.message = result.reason;
             else saveFileStore(files, localStorage);
             renderFileTree();
-            state.chromeDirty = true;
+            markDirty();
         };
         input.addEventListener("keydown", (key) => {
             if (key.key === "Enter") commit();
@@ -752,7 +753,7 @@ function deleteGroupButton(groupId) {
         saveFileStore(files, localStorage);
         state.message = "栏目已删除，文件回到了原来的位置。";
         renderFileTree();
-        state.chromeDirty = true;
+        markDirty();
     });
     return button;
 }
@@ -775,7 +776,7 @@ function beginNewGroup(actions) {
         if (!result.ok) state.message = result.reason;
         else saveFileStore(files, localStorage);
         renderFileTree();
-        state.chromeDirty = true;
+        markDirty();
     };
     input.addEventListener("keydown", (key) => {
         if (key.key === "Enter") commit();
@@ -809,7 +810,7 @@ function userFileRow(file) {
             const result = renameUserFile(files, file.id, input.value);
             if (!result.ok) {
                 state.message = result.reason;
-                state.chromeDirty = true;
+                markDirty();
             } else {
                 saveFileStore(files, localStorage);
             }
@@ -1124,7 +1125,7 @@ function renderOptions() {
                 const values = parseIntList(field.value);
                 if (!values) {
                     state.message = "请输入逗号分开的整数，最多 24 个。";
-                    state.chromeDirty = true;
+                    markDirty();
                     return;
                 }
                 const apply = () => {
@@ -1527,20 +1528,20 @@ function connectFrom(id) {
     if (state.pendingId == null) {
         state.pendingId = id;
         state.message = `已选中节点 ${id}，再点另一个节点连线。`;
-        state.chromeDirty = true;
+        markDirty();
         return;
     }
     if (state.pendingId === id) {
         state.pendingId = null;
         state.message = "已取消连线。";
-        state.chromeDirty = true;
+        markDirty();
         return;
     }
     const result = addEdge(state.graph, state.pendingId, id, metricsNow());
     state.pendingId = null;
     state.message = result.ok ? "已连上一条边。" : result.reason;
     if (result.ok) changedGraph(state.message);
-    else state.chromeDirty = true;
+    else markDirty();
 }
 
 function onPointerDown(event) {
@@ -1585,7 +1586,7 @@ function onPointerMove(event) {
     if (!moveNode(state.graph, state.pointer.node.id, next.x, next.y, metrics)) return;
     if (state.algo.id === "live") {
         saveLivePositions();
-        state.chromeDirty = true;
+        markDirty();
     } else invalidate();
 }
 
@@ -1626,7 +1627,7 @@ function onPointerUp(event) {
             if (result.ok) changedGraph(`已删除节点 ${drag.node.id}。`);
             else {
                 state.message = result.reason;
-                state.chromeDirty = true;
+                markDirty();
             }
             state.lastTap = null;
             return;
@@ -1653,21 +1654,31 @@ function onPointerUp(event) {
     if (node) changedGraph(`已添加节点 ${node.id}。`);
     else {
         state.message = "这里离别的节点太近了。";
-        state.chromeDirty = true;
+        markDirty();
     }
 }
 
 let frameHandle = 0;
+
+function markDirty() {
+    state.chromeDirty = true;
+    ensureFrame();
+}
 
 function ensureFrame() {
     if (frameHandle) return;
     frameHandle = requestAnimationFrame(frame);
 }
 
+function swapBusy(now) {
+    const swap = state.visual?.swap;
+    if (!swap?.startedAt) return false;
+    return now - swap.startedAt < Math.max(1, swap.wall || 1);
+}
+
 function frame(now) {
     frameHandle = 0;
     if (stage.hidden || !state.algo) return;
-    frameHandle = requestAnimationFrame(frame);
     if (!frame.last) frame.last = now;
     const dt = Math.min(0.05, (now - frame.last) / 1000);
     frame.last = now;
@@ -1678,24 +1689,27 @@ function frame(now) {
             guard += 1;
             if (state.cursor >= state.ops.length) {
                 state.playing = false;
-                state.chromeDirty = true;
+                markDirty();
                 break;
             }
             const step = state.ops[state.cursor];
             applyOne(step, true);
             state.cursor += 1;
             state.wait += Math.max(step.duration || 0.15, 0.12) / state.speed;
-            state.chromeDirty = true;
+            markDirty();
             if (stopAtBreakpoint(step, state.cursor - 1)) break;
         }
     }
-    const view = prepareCanvas(canvas);
-    const structures = currentStructures();
     const mode = canvasMode({
         algoId: state.algo.id,
         algoKind: state.algo.kind,
         liveKind: state.liveKind,
     });
+    const looping = state.playing || swapBusy(now) || mode === "graph";
+    if (looping) frameHandle = requestAnimationFrame(frame);
+    if (!state.chromeDirty && !swapBusy(now) && mode !== "graph") return;
+    const view = prepareCanvas(canvas);
+    const structures = currentStructures();
     const table = mode === "table" ? currentTable() : null;
     const barCount = state.visual?.display?.length || state.array?.values?.length || 0;
     const share = mode === "graph" || Boolean(table) || barCount;
@@ -1812,7 +1826,7 @@ function stopAtBreakpoint(step, stepIndex) {
     state.breakArmed = decision.armed;
     if (decision.log) {
         state.logs = [...state.logs, `第 ${stepIndex + 1} 步条件成立，第 ${decision.counter} 次`].slice(-8);
-        state.chromeDirty = true;
+        markDirty();
         return false;
     }
     if (!decision.stop) return false;
@@ -1957,7 +1971,7 @@ function endFileDrag(event) {
     if (!result.ok) state.message = result.reason;
     else saveFileStore(files, localStorage);
     renderFileTree();
-    state.chromeDirty = true;
+    markDirty();
 }
 
 function currentStructures() {
@@ -2042,7 +2056,10 @@ function renderEditorChrome() {
 }
 
 function positionEditorHighlight(line) {
-    state.monaco?.highlightLine(line >= 0 ? line + 1 : 0);
+    const next = line >= 0 ? line + 1 : 0;
+    if (state.editorLine === next) return;
+    state.editorLine = next;
+    state.monaco?.highlightLine(next);
 }
 
 function compileLive(autoplay, options = {}) {
@@ -2121,11 +2138,12 @@ function compileLive(autoplay, options = {}) {
         renderTools();
         renderOptions();
     }
-    state.chromeDirty = true;
+    markDirty();
 }
 
 function loadLiveExample(source) {
     state.livePositions = null;
+    state.editorLine = -1;
     state.monaco?.setValue(source);
     persistEditor();
     compileLive(false);
@@ -2184,12 +2202,15 @@ async function openLive() {
     await ensureMonaco(source);
     if (generation !== state.liveGeneration || state.algo?.id !== "live") return;
     state.livePositions = null;
-    if (state.monaco.getValue() !== source) state.monaco.setValue(source);
+    if (state.monaco.getValue() !== source) {
+        state.editorLine = -1;
+        state.monaco.setValue(source);
+    }
     restoreBreakpoints();
     compileLive(false, { generation, resetOnError: true });
     document.title = `${currentFileName()} · 算法可视化`;
     renderStageChrome();
-    state.chromeDirty = true;
+    markDirty();
     requestAnimationFrame(() => {
         state.monaco?.setCompact(window.matchMedia("(max-width: 860px)").matches);
         state.monaco?.layout();
@@ -2275,7 +2296,7 @@ document.querySelector("#copy-code").addEventListener("click", async () => {
         area.remove();
     }
     state.message = "已复制代码。";
-    state.chromeDirty = true;
+    markDirty();
 });
 
 document.querySelector("#download-code").addEventListener("click", () => {
@@ -2288,7 +2309,7 @@ document.querySelector("#download-code").addEventListener("click", () => {
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
     state.message = "已开始下载。";
-    state.chromeDirty = true;
+    markDirty();
 });
 
 document.querySelector("#sidebar-toggle").addEventListener("click", () => {
@@ -2330,7 +2351,7 @@ document.querySelector("#share-code")?.addEventListener("click", async () => {
         location.hash = shareHash(source);
         state.message = "分享链接已经写进地址栏。";
     }
-    state.chromeDirty = true;
+    markDirty();
 });
 document.querySelector("#condition")?.addEventListener("input", (event) => {
     saveCondition(event.target.value);
@@ -2348,7 +2369,7 @@ document.querySelector("#log-only")?.addEventListener("change", (event) => {
 });
 document.querySelector("#watch")?.addEventListener("input", (event) => {
     state.watch = event.target.value;
-    state.chromeDirty = true;
+    markDirty();
 });
 document.querySelector("#export-png")?.addEventListener("click", () => {
     const link = document.createElement("a");

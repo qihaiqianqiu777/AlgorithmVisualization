@@ -216,17 +216,32 @@ function readIndex(expr, state) {
     return binary[2] === "+" ? left + right : left - right;
 }
 
+function rowsChanged(next, previous) {
+    if (next === previous) return false;
+    if (!next || !previous || next.length !== previous.length) return true;
+    for (let row = 0; row < next.length; row += 1) {
+        const left = next[row];
+        const right = previous[row];
+        if (left.length !== right.length) return true;
+        for (let column = 0; column < left.length; column += 1) {
+            if (left[column] !== right[column]) return true;
+        }
+    }
+    return false;
+}
+
 function readMatrix(state, name) {
     const variable = varsOf(state).find((item) => item.name === name && item.kind === "vector");
     if (!variable) return null;
     const match = /#(\d+)/.exec(variable.value);
     if (!match) return null;
-    const outer = state.arrays.find((item) => item.ref === Number(match[1]));
+    const byRef = new Map(state.arrays.map((item) => [item.ref, item]));
+    const outer = byRef.get(Number(match[1]));
     if (!outer || !String(outer.elementType).includes("vector")) return null;
     return outer.values.map((value) => {
         const innerMatch = /#(\d+)/.exec(String(value));
         if (!innerMatch) return [];
-        const inner = state.arrays.find((item) => item.ref === Number(innerMatch[1]));
+        const inner = byRef.get(Number(innerMatch[1]));
         if (!inner) return [];
         return inner.values.map((cell) => Number(cell));
     });
@@ -749,6 +764,8 @@ export function runLiveCode(source) {
     let stale = 0;
     let lastKey = "";
     let lastUserLine = 1;
+    let cachedRows = null;
+    let tableSerial = 0;
     const graphSource = /\bvoid\s+visit\s*\(/.test(source) || /\baddEdge\s*\(/.test(source);
     const kind = tableName ? "table" : graphSource ? "graph" : "array";
     const trackVisited = graphSource && !tableName;
@@ -768,31 +785,23 @@ export function runLiveCode(source) {
         }
         op.structures = structures;
         if (arr) op.bars = arr.slice();
-        if (tableName) {
-            const rows = readMatrix(state, tableName);
-            if (rows) {
-                op.table = {
-                    name: tableName,
-                    rows,
-                    focus: matrixFocus(lines, lastUserLine, state, tableName),
-                };
-            }
+        if (tableName && cachedRows) {
+            op.table = {
+                name: tableName,
+                rows: cachedRows,
+                focus: matrixFocus(lines, lastUserLine, state, tableName),
+            };
         }
         ops.push(op);
     }
 
-    while (astSteps < MAX_AST_STEPS) {
-        const state = session.stepInto();
+    let stopReason = "";
+    const observe = (state) => {
         astSteps += 1;
         if (state.status === "error") {
-            const line = state.error?.line || state.currentLine || 1;
-            throw new LiveCodeError(
-                translate(state.error?.summary || state.error?.message || "运行出错"),
-                mapLine(line),
-                state.error?.column || state.error?.col || 1,
-            );
+            stopReason = "error";
+            return "pause";
         }
-
         const arr = draw.name ? readNamedVector(state, draw.name) : null;
         const visit = visitArgument(state);
         const structures = readStructures(state, prepared.kinds);
@@ -805,138 +814,159 @@ export function runLiveCode(source) {
         const maskKey = trackVisited
             ? [...masks.values()].map((values) => values.map((flag) => (flag ? "1" : "0")).join("")).join(";")
             : "";
-        const key = `${user}|${arr ? arr.join(",") : ""}|${visit ?? ""}|${structKey}|${maskKey}|${state.status}`;
+        if (tableName) {
+            const rows = readMatrix(state, tableName);
+            if (rows && rowsChanged(rows, cachedRows)) {
+                tableSerial += 1;
+                cachedRows = rows;
+            }
+        }
+        const key = `${user}|${arr ? arr.join(",") : ""}|${visit ?? ""}|${structKey}|${maskKey}|${tableSerial}|${state.status}`;
         if (key === lastKey) {
             stale += 1;
             if (stale >= MAX_STALE_STEPS) {
-                throw new LiveCodeError("同一步停太久，多半是死循环，已经停下来。", lastUserLine);
+                stopReason = "stale";
+                return "pause";
             }
-        } else {
-            stale = 0;
-            lastKey = key;
-            const codeLine = Math.max(0, lastUserLine - 1);
-            const freshVisited = marked.filter((id) => !seenVisits.includes(id));
-            if (freshVisited.length) {
-                for (const id of freshVisited) {
-                    seenVisits.push(id);
-                    finish({
-                        type: "VisitNode",
-                        cur: id,
-                        next: -1,
-                        codeLine,
-                        duration: 0.4,
-                        value: 0,
-                        role: "visit",
-                    }, state, arr);
-                }
-            } else if (visit != null && !seenVisits.includes(visit)) {
-                seenVisits.push(visit);
+            return;
+        }
+        stale = 0;
+        lastKey = key;
+        const codeLine = Math.max(0, lastUserLine - 1);
+        const freshVisited = marked.filter((id) => !seenVisits.includes(id));
+        if (freshVisited.length) {
+            for (const id of freshVisited) {
+                seenVisits.push(id);
                 finish({
                     type: "VisitNode",
-                    cur: visit,
+                    cur: id,
                     next: -1,
                     codeLine,
                     duration: 0.4,
                     value: 0,
                     role: "visit",
                 }, state, arr);
-            } else if (arr) {
-                finalArr = arr.slice();
-                const swapping = /\bswap\s*\(/.test(lines[lastUserLine - 1] || "");
-                const pair = swapping ? swappedPair(previousArr, arr) : null;
-                const changed = previousArr
-                    .map((value, index) => (value === arr[index] ? -1 : index))
-                    .filter((index) => index >= 0);
-                if (pair) {
-                    pendingSwap = null;
-                    finish({
-                        type: "Swap",
-                        cur: pair[0],
-                        next: pair[1],
-                        codeLine,
-                        duration: 0.42,
-                        value: 0,
-                    }, state, arr);
-                } else if (pendingSwap && changed.length === 1 && changed[0] === pendingSwap.donor && arr[pendingSwap.donor] === pendingSwap.displaced) {
-                    finish({
-                        type: "Swap",
-                        cur: pendingSwap.index,
-                        next: pendingSwap.donor,
-                        codeLine,
-                        duration: 0.42,
-                        value: 0,
-                    }, state, arr);
-                    pendingSwap = null;
-                } else if (changed.length === 1) {
-                    const index = changed[0];
-                    const donor = swapping
-                        ? previousArr.findIndex((value, cursor) => cursor !== index && value === arr[index])
-                        : -1;
-                    if (donor >= 0) {
-                        pendingSwap = { index, donor, displaced: previousArr[index] };
-                    } else {
-                        pendingSwap = null;
-                        finish({
-                            type: "Assign",
-                            cur: index,
-                            next: -1,
-                            codeLine,
-                            duration: 0.28,
-                            value: arr[index],
-                        }, state, arr);
-                    }
-                } else if (changed.length > 0) {
-                    pendingSwap = null;
-                    changed.forEach((index) => {
-                        finish({
-                            type: "Assign",
-                            cur: index,
-                            next: -1,
-                            codeLine,
-                            duration: 0.28,
-                            value: arr[index],
-                        }, state, arr);
-                    });
-                } else {
-                    const indices = indicesOnLine(lines, lastUserLine, state, draw.name);
-                    if (indices.length >= 2) {
-                        finish({
-                            type: "Compare",
-                            cur: indices[0],
-                            next: indices[1],
-                            codeLine,
-                            duration: 0.28,
-                            value: 0,
-                        }, state, arr);
-                    } else {
-                        finish({
-                            type: "Trace",
-                            cur: indices[0] ?? -1,
-                            next: -1,
-                            codeLine,
-                            duration: 0.14,
-                            value: 0,
-                        }, state, arr);
-                    }
-                }
-                previousArr = arr.slice();
-            } else {
+            }
+        } else if (visit != null && !seenVisits.includes(visit)) {
+            seenVisits.push(visit);
+            finish({
+                type: "VisitNode",
+                cur: visit,
+                next: -1,
+                codeLine,
+                duration: 0.4,
+                value: 0,
+                role: "visit",
+            }, state, arr);
+        } else if (arr) {
+            finalArr = arr.slice();
+            const swapping = /\bswap\s*\(/.test(lines[lastUserLine - 1] || "");
+            const pair = swapping ? swappedPair(previousArr, arr) : null;
+            const changed = previousArr
+                .map((value, index) => (value === arr[index] ? -1 : index))
+                .filter((index) => index >= 0);
+            if (pair) {
+                pendingSwap = null;
                 finish({
-                    type: "Trace",
-                    cur: -1,
-                    next: -1,
+                    type: "Swap",
+                    cur: pair[0],
+                    next: pair[1],
                     codeLine,
-                    duration: 0.14,
+                    duration: 0.42,
                     value: 0,
                 }, state, arr);
+            } else if (pendingSwap && changed.length === 1 && changed[0] === pendingSwap.donor && arr[pendingSwap.donor] === pendingSwap.displaced) {
+                finish({
+                    type: "Swap",
+                    cur: pendingSwap.index,
+                    next: pendingSwap.donor,
+                    codeLine,
+                    duration: 0.42,
+                    value: 0,
+                }, state, arr);
+                pendingSwap = null;
+            } else if (changed.length === 1) {
+                const index = changed[0];
+                const donor = swapping
+                    ? previousArr.findIndex((value, cursor) => cursor !== index && value === arr[index])
+                    : -1;
+                if (donor >= 0) {
+                    pendingSwap = { index, donor, displaced: previousArr[index] };
+                } else {
+                    pendingSwap = null;
+                    finish({
+                        type: "Assign",
+                        cur: index,
+                        next: -1,
+                        codeLine,
+                        duration: 0.28,
+                        value: arr[index],
+                    }, state, arr);
+                }
+            } else if (changed.length > 0) {
+                pendingSwap = null;
+                changed.forEach((index) => {
+                    finish({
+                        type: "Assign",
+                        cur: index,
+                        next: -1,
+                        codeLine,
+                        duration: 0.28,
+                        value: arr[index],
+                    }, state, arr);
+                });
+            } else {
+                const indices = indicesOnLine(lines, lastUserLine, state, draw.name);
+                if (indices.length >= 2) {
+                    finish({
+                        type: "Compare",
+                        cur: indices[0],
+                        next: indices[1],
+                        codeLine,
+                        duration: 0.28,
+                        value: 0,
+                    }, state, arr);
+                } else {
+                    finish({
+                        type: "Trace",
+                        cur: indices[0] ?? -1,
+                        next: -1,
+                        codeLine,
+                        duration: 0.14,
+                        value: 0,
+                    }, state, arr);
+                }
             }
+            previousArr = arr.slice();
+        } else {
+            finish({
+                type: "Trace",
+                cur: -1,
+                next: -1,
+                codeLine,
+                duration: 0.14,
+                value: 0,
+            }, state, arr);
         }
-
-        if (state.status === "done") break;
+    };
+    const traced = session.traceStatements(observe, MAX_AST_STEPS);
+    if (!stopReason && traced.state.status === "done") observe(traced.state);
+    if (stopReason === "error" || traced.state.status === "error") {
+        const state = traced.state;
+        const line = state.error?.line || state.currentLine || 1;
+        throw new LiveCodeError(
+            translate(state.error?.summary || state.error?.message || "运行出错"),
+            mapLine(line),
+            state.error?.column || state.error?.col || 1,
+        );
     }
-
-    if (session.getState().status !== "done") {
-        throw new LiveCodeError("执行步数超过上限，多半是死循环，已经停下来。", lastUserLine);
+    if (stopReason === "stale" || traced.limited || traced.state.status !== "done") {
+        throw new LiveCodeError(
+            stopReason === "stale"
+                ? "同一步停太久，多半是死循环，已经停下来。"
+                : "执行步数超过上限，多半是死循环，已经停下来。",
+            lastUserLine,
+        );
     }
 
     const spec = graphSpecFromSource(source);
