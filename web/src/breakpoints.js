@@ -1,3 +1,9 @@
+/**
+ * 断点、条件表达式、监视，以及步过 / 步出该停在哪一步。
+ * 条件只认从假变真的边沿，避免「i >= 0」这种一直成立的式子每一步都停。
+ * 页面上的停下逻辑在 frame.js，这里是不碰 DOM 的判断。
+ */
+
 export const BREAK_CLEAR = -1;
 
 export function considerBreakpoint({ live, breakpoints, breakArmed, stepIndex, codeLine, conditionHit }) {
@@ -169,6 +175,7 @@ export function conditionError(expression) {
     return program.ok ? "" : program.error;
 }
 
+// wasTrue 是上一步的结果。这一步成立、上一步不成立，才算边沿。
 export function conditionEdge(expression, wasTrue, vars) {
     return conditionMatches(expression, vars) && !wasTrue;
 }
@@ -198,6 +205,7 @@ export function advanceHit({ counter, threshold, logOnly, armed, stepIndex }) {
     return { stop: true, counter: next, armed: stepIndex, log: false };
 }
 
+// over 停在调用深度回到当前这一层的地方；out 停在深度变浅的地方。into 就是下一步。
 export function cursorAfter(ops, cursor, mode) {
     const list = ops || [];
     const here = Math.max(0, Math.min(cursor, list.length));

@@ -1,3 +1,7 @@
+/**
+ * 代码区和画面之间的比例，以及变量区高度。桌面和窄屏各记一份，双击恢复默认。
+ */
+
 export const SPLIT_KEY = "algviz.split.v1";
 export const DEFAULT_SPLIT = { desktop: 0.4, mobile: 0.5, vars: 0.32 };
 

@@ -1,3 +1,8 @@
+/**
+ * 在主线程外面跑实时编译。
+ * 长轨迹不会卡住页面；解释失败时把行号传回去，由 editor.js 画波浪线。
+ */
+
 import { LiveCodeError, runLiveCode } from "./fluxa-runner.js";
 
 self.onmessage = (event) => {

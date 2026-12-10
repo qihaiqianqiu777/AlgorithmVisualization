@@ -1,3 +1,7 @@
+/**
+ * 代码字号。存在 localStorage，刷新后还在。A− / A+ 和 Ctrl+滚轮都走这里。
+ */
+
 export const FONT_KEY = "algviz.font.v1";
 export const FONT_MIN = 12;
 export const FONT_MAX = 28;

@@ -1,3 +1,8 @@
+/**
+ * 图节点用 0 到 1 的坐标存，画的时候再换成像素。
+ * 这样分隔条拖动、窗口变窄之后，节点还在原来的相对位置。
+ */
+
 export function clamp(value, min, max) {
     return Math.min(max, Math.max(min, value));
 }

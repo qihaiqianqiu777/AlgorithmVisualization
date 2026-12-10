@@ -1,3 +1,8 @@
+/**
+ * 代码折叠范围。只读代码列表和 Monaco 共用同一套：花括号成对的一段，再加上同缩进的一段。
+ * 同一行两边都有范围时，留更长的那段。
+ */
+
 function indentWidth(line) {
     let indent = 0;
     for (let index = 0; index < line.length; index += 1) {
