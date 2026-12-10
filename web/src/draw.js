@@ -264,6 +264,8 @@ export function drawGraph(ctx, width, height, scene, time) {
         ctx.textBaseline = "middle";
         ctx.fillText(String(node.id), point.x, point.y + 0.5);
         ctx.restore();
+        if (stateName === "visited") drawBadge(ctx, point.x + radius * 0.72, point.y - radius * 0.72, "访", "#e53935");
+        else if (stateName === "active") drawBadge(ctx, point.x + radius * 0.72, point.y - radius * 0.72, "今", "#1f9d55");
 
         const order = visual?.order.get(node.id);
         const distance = showDistance ? visual?.distance.get(node.id) : undefined;
@@ -278,6 +280,31 @@ export function drawGraph(ctx, width, height, scene, time) {
             ctx.fillText(distance >= Number.MAX_SAFE_INTEGER / 2 ? "∞" : String(distance), point.x, point.y + radius + 6);
         }
     }
+}
+
+function markBar(ctx, x, y, width, height, kind) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x + 2, y + 2, Math.max(0, width - 4), Math.max(0, height - 4));
+    ctx.clip();
+    ctx.strokeStyle = "rgba(255,255,255,0.9)";
+    ctx.lineWidth = 1.6;
+    ctx.lineCap = "round";
+    if (kind === "sorted") {
+        ctx.beginPath();
+        ctx.moveTo(x + width * 0.28, y + height * 0.52);
+        ctx.lineTo(x + width * 0.44, y + height * 0.7);
+        ctx.lineTo(x + width * 0.74, y + height * 0.32);
+        ctx.stroke();
+    } else {
+        ctx.beginPath();
+        for (let offset = -height; offset < width; offset += 7) {
+            ctx.moveTo(x + offset, y + height);
+            ctx.lineTo(x + offset + height * 0.45, y);
+        }
+        ctx.stroke();
+    }
+    ctx.restore();
 }
 
 function drawBadge(ctx, x, y, text, color) {
@@ -364,6 +391,14 @@ export function drawArray(ctx, width, height, visual, time) {
         roundRect(ctx, x, y, barWidth, barHeight, 8);
         ctx.fill();
         ctx.restore();
+        if (visual.sorted?.has(index)) markBar(ctx, x, y, barWidth, barHeight, "sorted");
+        else if (visual.mode === "swap" && visual.highlights.includes(index)) markBar(ctx, x, y, barWidth, barHeight, "swap");
+        else if ((visual.mode === "compare" || visual.mode === "search") && visual.highlights.includes(index)) {
+            ctx.fillStyle = "#1c2834";
+            ctx.font = "700 11px WenQuanYi Micro Hei, PingFang SC, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(visual.mode === "search" ? "查" : "比", x + barWidth / 2, y + 12);
+        }
 
         ctx.fillStyle = color === "#f1c40f" ? "#1c2834" : "#ffffff";
         ctx.font = `700 ${Math.max(11, Math.min(16, barWidth * 0.42))}px "WenQuanYi Micro Hei", "PingFang SC", sans-serif`;

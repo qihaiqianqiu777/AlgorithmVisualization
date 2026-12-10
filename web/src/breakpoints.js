@@ -173,6 +173,31 @@ export function conditionEdge(expression, wasTrue, vars) {
     return conditionMatches(expression, vars) && !wasTrue;
 }
 
+export function evaluateExpression(expression, vars) {
+    const key = String(expression || "").trim();
+    if (!key) return { ok: true, empty: true, value: "" };
+    let program = compiled.get(key);
+    if (!program) {
+        program = compileExpression(key);
+        compiled.set(key, program);
+    }
+    if (!program.ok || program.empty) return { ok: false, error: program.error || "这个式子写不了" };
+    try {
+        return { ok: true, value: program.test(vars || {}) };
+    } catch {
+        return { ok: false, error: "算不出来" };
+    }
+}
+
+export function advanceHit({ counter, threshold, logOnly, armed, stepIndex }) {
+    if (armed === stepIndex) return { stop: false, counter, armed, log: false };
+    const next = counter + 1;
+    const need = Math.max(1, Number(threshold) || 1);
+    if (logOnly) return { stop: false, counter: next, armed, log: true };
+    if (next < need) return { stop: false, counter: next, armed: BREAK_CLEAR, log: false };
+    return { stop: true, counter: next, armed: stepIndex, log: false };
+}
+
 export function cursorAfter(ops, cursor, mode) {
     const list = ops || [];
     const here = Math.max(0, Math.min(cursor, list.length));

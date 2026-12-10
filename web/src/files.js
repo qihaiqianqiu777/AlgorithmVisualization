@@ -71,6 +71,12 @@ export function isKnownGroup(store, groupId) {
     return store.groups.some((group) => group.id === groupId);
 }
 
+export function matchesFileQuery(name, query) {
+    const text = String(query || "").trim().toLowerCase();
+    if (!text) return true;
+    return String(name || "").toLowerCase().includes(text);
+}
+
 export function groupOf(store, fileId) {
     const placed = store.placement?.[fileId];
     if (placed && isKnownGroup(store, placed)) return placed;

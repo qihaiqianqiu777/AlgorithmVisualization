@@ -3,11 +3,15 @@ import test from "node:test";
 
 import {
     BREAK_CLEAR,
+    advanceHit,
     conditionEdge,
     conditionMatches,
     considerBreakpoint,
     cursorAfter,
+    evaluateExpression,
 } from "../src/breakpoints.js";
+import { matchesFileQuery } from "../src/files.js";
+import { parseIntList } from "../src/model.js";
 import { canvasMode, previewTable } from "../src/fluxa-runner.js";
 import { decodeSource, encodeSource, parseRoute, shareHash, sourceStamp } from "../src/share.js";
 
@@ -126,12 +130,36 @@ test("第 0 步的二维表先画出同样大小的空表", () => {
     assert.equal(previewTable([]), null);
 });
 
+test("第几次成立才停，只记录时不停", () => {
+    const first = advanceHit({ counter: 0, threshold: 2, logOnly: false, armed: BREAK_CLEAR, stepIndex: 3 });
+    assert.equal(first.stop, false);
+    assert.equal(first.counter, 1);
+    const second = advanceHit({ counter: first.counter, threshold: 2, logOnly: false, armed: BREAK_CLEAR, stepIndex: 4 });
+    assert.equal(second.stop, true);
+    const logged = advanceHit({ counter: 0, threshold: 1, logOnly: true, armed: BREAK_CLEAR, stepIndex: 1 });
+    assert.equal(logged.stop, false);
+    assert.equal(logged.log, true);
+});
+
+test("监视表达式和自定义数组、文件筛选", () => {
+    const value = evaluateExpression("arr[0]", { locals: [{ name: "arr", value: "[8, 1]" }], globals: [] });
+    assert.equal(value.ok, true);
+    assert.equal(value.value, 8);
+    assert.deepEqual(parseIntList("5, 1, 4"), [5, 1, 4]);
+    assert.equal(parseIntList("a, 1"), null);
+    assert.equal(matchesFileQuery("bubble.cpp", "Bub"), true);
+    assert.equal(matchesFileQuery("bfs.cpp", "sort"), false);
+});
+
 test("分享链接能还原源码", () => {
     const source = "int main() {\n    vector<int> arr = {1, 2};\n    return 0;\n}\n";
     const hash = shareHash(source);
     const route = parseRoute(hash);
     assert.equal(route.path, "live");
     assert.equal(decodeSource(route.code), source);
+    const withBreaks = parseRoute(shareHash(source, [10, 4, 10]));
+    assert.deepEqual(withBreaks.breakpoints, [4, 10]);
+    assert.equal(decodeSource(withBreaks.code), source);
     assert.equal(decodeSource(encodeSource("中文")), "中文");
     assert.notEqual(sourceStamp(source), sourceStamp(`${source}\n`));
 });

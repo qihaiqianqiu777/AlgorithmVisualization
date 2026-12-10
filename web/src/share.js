@@ -24,13 +24,22 @@ export function decodeSource(token) {
     return new TextDecoder().decode(bytes);
 }
 
+export function parseBreakpointList(text) {
+    const lines = String(text || "").split(/[,\s]+/).map((item) => Number(item));
+    return [...new Set(lines.filter((line) => Number.isInteger(line) && line > 0))].sort((left, right) => left - right);
+}
+
 export function parseRoute(hash) {
     const raw = String(hash || "").replace(/^#\/?/, "");
     const [path, query = ""] = raw.split("?");
     const params = new URLSearchParams(query);
-    return { path, code: params.get("c") || "" };
+    return { path, code: params.get("c") || "", breakpoints: parseBreakpointList(params.get("b")) };
 }
 
-export function shareHash(source) {
-    return `#/live?c=${encodeSource(source)}`;
+export function shareHash(source, breakpoints = []) {
+    const params = new URLSearchParams();
+    params.set("c", encodeSource(source));
+    const lines = parseBreakpointList(breakpoints.join(","));
+    if (lines.length) params.set("b", lines.join(","));
+    return `#/live?${params.toString()}`;
 }

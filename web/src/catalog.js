@@ -296,6 +296,20 @@ export const CATALOG = [
     },
 ];
 
+export const COMPLEXITY = {
+    bfs: "时间 O(V+E)，空间 O(V)。",
+    dfs: "时间 O(V+E)，空间 O(V)。",
+    dijkstra: "时间 O((V+E) log V)，空间 O(V)。",
+    prim: "时间 O((V+E) log V)，空间 O(V)。",
+    kruskal: "时间 O(E log E)，空间 O(V)。",
+    topo: "时间 O(V+E)，空间 O(V)。",
+    bubble: "时间 O(n²)，空间 O(1)。",
+    selection: "时间 O(n²)，空间 O(1)。",
+    insertion: "时间 O(n²)，最好 O(n)，空间 O(1)。",
+    binary: "时间 O(log n)，空间 O(1)。需要已经排好序。",
+    window: "时间 O(n)，空间 O(1)。",
+};
+
 export const liveSearchSample = searchSample;
 
 export const LIVE_ALGO = {

@@ -9,13 +9,15 @@ import {
 } from "./algorithms.js";
 import {
     BREAK_CLEAR,
+    advanceHit,
     conditionEdge,
     conditionError,
     conditionMatches,
     considerBreakpoint,
     cursorAfter,
+    evaluateExpression,
 } from "./breakpoints.js";
-import { CATALOG, GROUPS, LIVE_ALGO, findAlgo } from "./catalog.js";
+import { CATALOG, COMPLEXITY, GROUPS, LIVE_ALGO, findAlgo } from "./catalog.js";
 import { decodeSource, parseRoute, shareHash, sourceStamp } from "./share.js";
 import { liveLegend, presentCode } from "./cpp-view.js";
 import { drawArray, drawGraph, drawStructures, drawTable, hitEdge, hitNode, prepareCanvas } from "./draw.js";
@@ -27,6 +29,7 @@ import {
     downloadFileName,
     groupOf,
     importSource,
+    matchesFileQuery,
     loadFileStore,
     moveFile,
     payloadForDownload,
@@ -45,6 +48,7 @@ import {
     emptyGraph,
     graphFromSample,
     moveNode,
+    parseIntList,
     randomInts,
     randomSortedUnique,
     removeEdge,
@@ -120,6 +124,13 @@ const state = {
     breakArmed: BREAK_CLEAR,
     condition: "",
     conditionWas: false,
+    hitThreshold: 1,
+    hitCounter: 0,
+    logOnly: false,
+    watch: "",
+    logs: [],
+    shareBreakpoints: [],
+    fileQuery: "",
     pendingEdit: null,
     userFileId: null,
     monaco: null,
@@ -475,6 +486,8 @@ function reset() {
     state.message = "";
     state.pendingEdit = null;
     state.breakArmed = BREAK_CLEAR;
+    state.hitCounter = 0;
+    state.logs = [];
     if (!state.prepared) {
         state.visual = freshVisual();
         state.cursor = 0;
@@ -589,7 +602,7 @@ function treeEntries() {
 }
 
 function entriesIn(groupId) {
-    return treeEntries().filter((entry) => groupOf(files, entry.id) === groupId);
+    return treeEntries().filter((entry) => groupOf(files, entry.id) === groupId && matchesFileQuery(entry.name, state.fileQuery));
 }
 
 function groupTitle(groupId) {
@@ -620,7 +633,21 @@ function renderFileTree() {
     openLocal.textContent = "打开本地文件";
     openLocal.addEventListener("click", () => document.querySelector("#open-cpp").click());
     actions.append(create, addGroup, openLocal);
-    fileTree.append(actions);
+    const search = document.createElement("input");
+    search.type = "search";
+    search.className = "file-search";
+    search.placeholder = "筛选算法或文件";
+    search.value = state.fileQuery;
+    search.setAttribute("aria-label", "筛选算法或文件");
+    search.addEventListener("input", () => {
+        state.fileQuery = search.value;
+        const caret = search.selectionStart;
+        renderFileTree();
+        const next = fileTree.querySelector(".file-search");
+        next?.focus();
+        if (caret != null) next?.setSelectionRange(caret, caret);
+    });
+    fileTree.append(actions, search);
     fileTree.append(renderFolder("top"));
     fileTree.append(renderFolder("mine"));
     for (const group of GROUPS) fileTree.append(renderFolder(group.id));
@@ -839,7 +866,7 @@ function renderStageChrome() {
         ? `自己写 · ${algo.english}`
         : `预制演示 · ${algo.english}`;
     document.querySelector("#algo-title").textContent = algo.name;
-    document.querySelector("#algo-subtitle").textContent = algo.blurb;
+    document.querySelector("#algo-subtitle").textContent = [algo.blurb, COMPLEXITY[algo.id]].filter(Boolean).join(" ");
     renderTools();
     renderOptions();
     renderLegend();
@@ -1078,6 +1105,38 @@ function renderOptions() {
         });
         label.append(document.createTextNode("数量"), select);
         options.append(label);
+        if (algo.family === "sort" || algo.family === "binary" || algo.family === "window") {
+            const custom = document.createElement("label");
+            custom.className = "choice";
+            const field = document.createElement("input");
+            field.type = "text";
+            field.placeholder = "5, 1, 4, 2";
+            field.setAttribute("aria-label", "自定义数组");
+            field.style.width = "140px";
+            field.addEventListener("change", () => {
+                const values = parseIntList(field.value);
+                if (!values) {
+                    state.message = "请输入逗号分开的整数，最多 24 个。";
+                    state.chromeDirty = true;
+                    return;
+                }
+                const apply = () => {
+                    state.array.values = algo.family === "binary" ? [...values].sort((left, right) => left - right) : values.slice();
+                    state.array.count = state.array.values.length;
+                    if (!state.array.values.includes(state.array.target)) state.array.target = state.array.values[0];
+                    state.message = `已换上你输入的 ${state.array.values.length} 个数。`;
+                    invalidate();
+                    renderOptions();
+                };
+                if (editingLocked()) {
+                    lockNotice("重置后会换上你输入的数组。", apply);
+                    return;
+                }
+                apply();
+            });
+            custom.append(document.createTextNode("数据"), field);
+            options.append(custom);
+        }
     }
 
     if (algo.family === "window") {
@@ -1272,6 +1331,15 @@ function renderTransport() {
     const spoken = step ? `第 ${current} 步，${describeOp(state.algo.id, step)}` : "";
     const liveRegion = document.querySelector("#step-live");
     if (liveRegion && liveRegion.textContent !== spoken) liveRegion.textContent = spoken;
+    paintWatch(step?.vars || state.liveVars);
+    const logList = document.querySelector("#log-list");
+    if (logList && logList.childElementCount !== state.logs.length) {
+        logList.replaceChildren(...state.logs.map((text) => {
+            const item = document.createElement("li");
+            item.textContent = text;
+            return item;
+        }));
+    }
     captionNode.textContent = state.message && state.cursor === 0 ? state.algo.hint : (step ? describeOp(state.algo.id, step) : state.algo.hint);
     renderCode(step && step.codeLine >= 0 ? step.codeLine : -1);
     renderStats();
@@ -1302,8 +1370,10 @@ function route() {
     const parsed = parseRoute(location.hash);
     try {
         state.shareCode = parsed.code ? decodeSource(parsed.code) : "";
+        state.shareBreakpoints = parsed.breakpoints || [];
     } catch {
         state.shareCode = "";
+        state.shareBreakpoints = [];
     }
     const id = parsed.path;
     sidebar.classList.remove("is-open");
@@ -1655,21 +1725,51 @@ function stopAtBreakpoint(step, stepIndex) {
     const vars = step?.vars || state.liveVars;
     const conditionHit = conditionEdge(state.condition, state.conditionWas, vars);
     state.conditionWas = conditionMatches(state.condition, vars);
-    const result = considerBreakpoint({
-        live: state.algo?.id === "live",
-        breakpoints: state.breakpoints,
-        breakArmed: state.breakArmed,
+    const line = (step?.codeLine ?? -1) + 1;
+    const lineHit = state.algo?.id === "live" && line >= 1 && state.breakpoints.has(line);
+    if (!lineHit && !conditionHit) {
+        state.breakArmed = BREAK_CLEAR;
+        return false;
+    }
+    const decision = advanceHit({
+        counter: state.hitCounter,
+        threshold: state.hitThreshold,
+        logOnly: state.logOnly && conditionHit && !lineHit,
+        armed: state.breakArmed,
         stepIndex,
-        codeLine: step?.codeLine,
-        conditionHit,
     });
-    state.breakArmed = result.breakArmed;
-    if (!result.stop) return false;
+    state.hitCounter = decision.counter;
+    state.breakArmed = decision.armed;
+    if (decision.log) {
+        state.logs = [...state.logs, `第 ${stepIndex + 1} 步条件成立，第 ${decision.counter} 次`].slice(-8);
+        state.chromeDirty = true;
+        return false;
+    }
+    if (!decision.stop) return false;
     state.playing = false;
     state.wait = 0;
-    state.message = result.message;
+    state.message = lineHit
+        ? `停在第 ${line} 行的断点。`
+        : `条件第 ${decision.counter} 次成立，先停在这里。`;
     rememberCursor();
     return true;
+}
+
+function paintWatch(vars) {
+    const node = document.querySelector("#watch-value");
+    if (!node) return;
+    if (!state.watch.trim()) {
+        node.textContent = "";
+        return;
+    }
+    const result = evaluateExpression(state.watch, vars);
+    node.textContent = result.ok ? `监视 ${state.watch} = ${formatWatch(result.value)}` : result.error;
+}
+
+function formatWatch(value) {
+    if (Array.isArray(value)) return `[${value.join(", ")}]`;
+    if (value == null) return "没有这个值";
+    return String(value);
 }
 
 function rememberBreakpoints(lines) {
@@ -1681,7 +1781,12 @@ function rememberBreakpoints(lines) {
 
 function restoreBreakpoints() {
     const id = state.userFileId || "live";
-    const lines = files.breakpoints[id] || [];
+    const lines = state.shareBreakpoints?.length ? state.shareBreakpoints : (files.breakpoints[id] || []);
+    if (state.shareBreakpoints?.length) {
+        files.breakpoints[id] = lines;
+        state.shareBreakpoints = [];
+        try { saveFileStore(files, localStorage); } catch { /* 分享里的断点这次没存下。 */ }
+    }
     state.breakpoints = new Set(lines);
     state.breakArmed = BREAK_CLEAR;
     state.monaco?.setBreakpoints(lines);
@@ -2118,7 +2223,7 @@ document.querySelector("#toggle-steps")?.addEventListener("click", () => {
 document.querySelector("#share-code")?.addEventListener("click", async () => {
     if (state.algo?.id !== "live") return;
     const source = state.monaco?.getValue() || sourceFor(state.userFileId);
-    const url = `${location.origin}${location.pathname}${shareHash(source)}`;
+    const url = `${location.origin}${location.pathname}${shareHash(source, [...state.breakpoints])}`;
     try {
         await navigator.clipboard.writeText(url);
         state.message = "分享链接已复制。别人打开后会看到这段代码。";
@@ -2130,10 +2235,49 @@ document.querySelector("#share-code")?.addEventListener("click", async () => {
 });
 document.querySelector("#condition")?.addEventListener("input", (event) => {
     saveCondition(event.target.value);
+    state.hitCounter = 0;
     const note = document.querySelector("#condition-note");
     if (note) note.textContent = conditionError(state.condition);
     syncConditionWas();
 });
+document.querySelector("#hit-count")?.addEventListener("change", (event) => {
+    state.hitThreshold = Math.max(1, Number(event.target.value) || 1);
+    state.hitCounter = 0;
+});
+document.querySelector("#log-only")?.addEventListener("change", (event) => {
+    state.logOnly = event.target.checked;
+});
+document.querySelector("#watch")?.addEventListener("input", (event) => {
+    state.watch = event.target.value;
+    state.chromeDirty = true;
+});
+document.querySelector("#export-png")?.addEventListener("click", () => {
+    const link = document.createElement("a");
+    link.href = canvas.toDataURL("image/png");
+    link.download = `${currentFileName().replace(/\.cpp$/, "") || "algviz"}.png`;
+    link.click();
+});
+document.querySelector("#export-json")?.addEventListener("click", () => {
+    const payload = state.ops.map((step, index) => ({
+        step: index + 1,
+        line: step.codeLine >= 0 ? step.codeLine + 1 : null,
+        action: describeOp(state.algo?.id || "live", step),
+    }));
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `${currentFileName().replace(/\.cpp$/, "") || "algviz"}-steps.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+});
+for (const [id, mode] of [["show-code", "show-code"], ["show-board", "show-board"], ["show-both", ""]]) {
+    document.querySelector(`#${id}`)?.addEventListener("click", () => {
+        workspace.classList.remove("show-code", "show-board");
+        if (mode) workspace.classList.add(mode);
+        for (const button of document.querySelectorAll(".view-switch button")) button.classList.toggle("is-on", button.id === id);
+        state.monaco?.layout();
+    });
+}
 
 function renderStepTable() {
     const body = document.querySelector("#step-rows");

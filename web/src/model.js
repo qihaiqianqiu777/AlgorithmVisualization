@@ -130,6 +130,12 @@ export function moveNode(model, id, x, y, metrics) {
     return true;
 }
 
+export function parseIntList(text) {
+    const parts = String(text || "").split(/[\s,，]+/).filter(Boolean);
+    if (!parts.length || parts.length > 24 || parts.some((part) => !/^-?\d+$/.test(part))) return null;
+    return parts.map((part) => Number(part));
+}
+
 export function randomInts(count, random = Math.random) {
     const values = [];
     for (let index = 0; index < count; index += 1) {
