@@ -8,6 +8,7 @@ import {
     considerBreakpoint,
     cursorAfter,
 } from "../src/breakpoints.js";
+import { canvasMode, previewTable } from "../src/fluxa-runner.js";
 import { decodeSource, encodeSource, parseRoute, shareHash, sourceStamp } from "../src/share.js";
 
 const lineTen = new Set([10]);
@@ -106,6 +107,23 @@ test("步过跳过更深层，步出回到调用者", () => {
     assert.equal(cursorAfter(ops, 2, "out"), 3);
     assert.equal(cursorAfter(ops, 1, "into"), 2);
     assert.equal(cursorAfter(ops, 0, "over"), 1);
+});
+
+test("内置页不沿用实时编辑留下的表格模式", () => {
+    assert.equal(canvasMode({ algoId: "bubble", algoKind: "array", liveKind: "table" }), "array");
+    assert.equal(canvasMode({ algoId: "live", algoKind: "array", liveKind: "table" }), "table");
+    assert.equal(canvasMode({ algoId: "bfs", algoKind: "graph", liveKind: "array" }), "graph");
+});
+
+test("第 0 步的二维表先画出同样大小的空表", () => {
+    const table = previewTable([
+        { table: { name: "dp", rows: [[], [], []], focus: [] } },
+        { table: { name: "dp", rows: [[1, 1], [1, 2]], focus: [[1, 1]] } },
+    ], "dp");
+    assert.equal(table.name, "dp");
+    assert.deepEqual(table.rows, [[0, 0], [0, 0]]);
+    assert.deepEqual(table.focus, []);
+    assert.equal(previewTable([]), null);
 });
 
 test("分享链接能还原源码", () => {

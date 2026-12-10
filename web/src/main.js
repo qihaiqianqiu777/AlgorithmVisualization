@@ -36,7 +36,7 @@ import {
     updateSource,
 } from "./files.js";
 import { toNorm } from "./geometry.js";
-import { BUBBLE_SOURCE, LiveCodeError, QUEUE_BFS_SOURCE, STACK_DFS_SOURCE, runLiveCode, syncGraphSource } from "./fluxa-runner.js";
+import { BUBBLE_SOURCE, LiveCodeError, QUEUE_BFS_SOURCE, STACK_DFS_SOURCE, canvasMode, previewTable, runLiveCode, syncGraphSource } from "./fluxa-runner.js";
 import { DEFAULT_SPLIT, clampShare, loadSplit, saveSplit, shareFromPointer } from "./split.js";
 import {
     addEdge,
@@ -111,6 +111,7 @@ const state = {
     liveError: null,
     liveKind: "array",
     liveTimer: 0,
+    liveGeneration: 0,
     liveGraph: null,
     livePositions: null,
     liveVars: { locals: [], globals: [] },
@@ -323,12 +324,11 @@ function makeArray(algo, keep) {
 }
 
 function openAlgo(algo, keep = null) {
+    clearTimeout(state.liveTimer);
+    state.liveGeneration += 1;
     state.algo = algo;
     state.playing = false;
     state.wait = 0;
-    state.prepared = false;
-    state.ops = [];
-    state.cursor = 0;
     state.tool = "add";
     state.pendingId = null;
     state.message = "";
@@ -339,6 +339,10 @@ function openAlgo(algo, keep = null) {
         openLive();
         return;
     }
+    state.prepared = false;
+    state.ops = [];
+    state.cursor = 0;
+    state.liveKind = "array";
     setEditorMode(false);
     if (algo.kind === "graph") {
         state.graph = graphFromSample(algo.sample, {
@@ -353,6 +357,7 @@ function openAlgo(algo, keep = null) {
         state.visual = createArrayVisual(state.array.values);
     }
     document.title = `${algo.name} · 算法可视化`;
+    prepare();
     renderStageChrome();
     state.chromeDirty = true;
 }
@@ -1546,14 +1551,19 @@ function frame(now) {
     }
     const view = prepareCanvas(canvas);
     const structures = currentStructures();
-    const table = state.liveKind === "table" ? currentTable() : null;
+    const mode = canvasMode({
+        algoId: state.algo.id,
+        algoKind: state.algo.kind,
+        liveKind: state.liveKind,
+    });
+    const table = mode === "table" ? currentTable() : null;
     const barCount = state.visual?.display?.length || state.array?.values?.length || 0;
-    const share = showingGraph() || Boolean(table) || barCount;
+    const share = mode === "graph" || Boolean(table) || barCount;
     const band = share && structures.length ? Math.min(view.height * 0.36, 24 + structures.length * 52) : 0;
     const mainHeight = Math.max(40, view.height - band);
-    if (state.liveKind === "table") {
+    if (mode === "table") {
         drawTable(view.ctx, view.width, mainHeight, table || { name: state.drawName, rows: [] });
-    } else if (showingGraph() && state.graph) {
+    } else if (mode === "graph" && state.graph) {
         drawGraph(view.ctx, view.width, mainHeight, {
             model: state.graph,
             visual: state.visual,
@@ -1781,8 +1791,9 @@ function currentStructures() {
 }
 
 function currentTable() {
-    if (state.algo?.id !== "live" || !state.prepared || state.cursor <= 0) return null;
-    return state.ops[state.cursor - 1]?.table || null;
+    if (state.algo?.id !== "live" || state.liveKind !== "table" || !state.prepared) return null;
+    if (state.cursor <= 0) return previewTable(state.ops, state.drawName);
+    return state.ops[state.cursor - 1]?.table || previewTable(state.ops, state.drawName);
 }
 
 function renderVars() {
@@ -1859,7 +1870,10 @@ function positionEditorHighlight(line) {
     state.monaco?.highlightLine(line >= 0 ? line + 1 : 0);
 }
 
-function compileLive(autoplay) {
+function compileLive(autoplay, options = {}) {
+    if (state.algo?.id !== "live") return;
+    const generation = options.generation ?? state.liveGeneration;
+    if (generation !== state.liveGeneration) return;
     const source = state.monaco ? state.monaco.getValue() : BUBBLE_SOURCE;
     const previousKind = state.liveKind;
     const previousCursor = state.prepared ? state.cursor : 0;
@@ -1909,6 +1923,14 @@ function compileLive(autoplay) {
             ? error
             : new LiveCodeError("这段代码没法运行", 1);
         state.message = "";
+        if (options.resetOnError) {
+            state.ops = [];
+            state.cursor = 0;
+            state.prepared = false;
+            state.array = null;
+            state.graph = null;
+            state.visual = { display: [], note: "这段代码还不能运行。" };
+        }
     }
     renderEditorChrome();
     renderLegend();
@@ -1937,12 +1959,17 @@ async function ensureMonaco(initial) {
         updateSource(files, state.userFileId || "live", value);
         try { saveFileStore(files, localStorage); } catch { /* 这一次写不进本地存储。 */ }
         clearTimeout(state.liveTimer);
-        state.liveTimer = setTimeout(() => compileLive(false), 450);
+        const generation = state.liveGeneration;
+        state.liveTimer = setTimeout(() => {
+            if (generation !== state.liveGeneration || state.algo?.id !== "live") return;
+            compileLive(false);
+        }, 450);
     }, (lines) => rememberBreakpoints(lines));
     return state.monaco;
 }
 
 async function openLive() {
+    const generation = state.liveGeneration;
     setEditorMode(true);
     let source = sourceFor(state.userFileId);
     if (state.shareCode) {
@@ -1951,10 +1978,11 @@ async function openLive() {
         try { saveFileStore(files, localStorage); } catch { /* 分享的代码这次没存下。 */ }
     }
     await ensureMonaco(source);
+    if (generation !== state.liveGeneration || state.algo?.id !== "live") return;
     state.livePositions = null;
     if (state.monaco.getValue() !== source) state.monaco.setValue(source);
     restoreBreakpoints();
-    compileLive(false);
+    compileLive(false, { generation, resetOnError: true });
     document.title = `${currentFileName()} · 算法可视化`;
     renderStageChrome();
     state.chromeDirty = true;

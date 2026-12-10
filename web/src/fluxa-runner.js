@@ -528,6 +528,33 @@ function presetPosition(id, count) {
     return { x: 0.5 + Math.cos(angle) * 0.34, y: 0.5 + Math.sin(angle) * 0.34 };
 }
 
+export function canvasMode({ algoId, algoKind, liveKind }) {
+    if (algoId === "live" && liveKind === "table") return "table";
+    if (algoId === "live" && liveKind === "graph") return "graph";
+    if (algoKind === "graph") return "graph";
+    return "array";
+}
+
+export function previewTable(ops, name = "") {
+    let best = null;
+    let bestCells = 0;
+    for (const step of ops || []) {
+        const rows = step.table?.rows;
+        if (!rows?.length) continue;
+        const cells = rows.reduce((sum, row) => sum + row.length, 0);
+        if (cells > bestCells) {
+            best = step.table;
+            bestCells = cells;
+        }
+    }
+    if (!best || bestCells === 0) return null;
+    return {
+        name: best.name || name,
+        rows: best.rows.map((row) => row.map(() => 0)),
+        focus: [],
+    };
+}
+
 export function layoutGraph(spec) {
     const nodes = [];
     for (let id = 0; id < spec.count; id += 1) {
