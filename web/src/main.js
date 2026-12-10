@@ -22,6 +22,7 @@ import { CATALOG, COMPLEXITY, GROUPS, LIVE_ALGO, findAlgo } from "./catalog.js";
 import { decodeSource, parseRoute, shareHash, sourceStamp } from "./share.js";
 import { liveLegend, presentCode } from "./cpp-view.js";
 import { drawArray, drawGraph, drawStructures, drawTable, hitEdge, hitNode, prepareCanvas, visualsSettled } from "./draw.js";
+import { encodeGif } from "./gif.js";
 import {
     createGroup,
     createUserFile,
@@ -1769,6 +1770,44 @@ function ensureFrame() {
     frameHandle = requestAnimationFrame(frame);
 }
 
+function paintBoard(ctx, width, height, now) {
+    const mode = canvasMode({
+        algoId: state.algo.id,
+        algoKind: state.algo.kind,
+        liveKind: state.liveKind,
+    });
+    const structures = currentStructures();
+    const table = mode === "table" ? currentTable() : null;
+    const barCount = state.visual?.display?.length || state.array?.values?.length || 0;
+    const share = mode === "graph" || Boolean(table) || barCount;
+    const band = share && structures.length ? Math.min(height * 0.36, 24 + structures.length * 52) : 0;
+    const mainHeight = Math.max(40, height - band);
+    if (mode === "table") {
+        drawTable(ctx, width, mainHeight, table || { name: state.drawName, rows: [] }, now);
+    } else if (mode === "graph" && state.graph) {
+        drawGraph(ctx, width, mainHeight, {
+            model: state.graph,
+            visual: state.visual,
+            pendingId: state.pendingId,
+            pointer: state.pendingId != null ? state.pointerPos : null,
+            hoverId: state.hoverId,
+            directed: state.graph.directed,
+            weighted: Boolean(state.algo.weighted) && state.algo.id !== "live",
+            showDistance: state.algo.id === "dijkstra",
+        }, now);
+    } else if (barCount) {
+        drawArray(ctx, width, mainHeight, state.visual, now);
+    } else if (!structures.length) {
+        drawArray(ctx, width, height, state.visual, now);
+    }
+    if (structures.length) {
+        ctx.save();
+        if (band) ctx.translate(0, mainHeight);
+        drawStructures(ctx, width, band || height, structures, now);
+        ctx.restore();
+    }
+}
+
 function swapBusy(now) {
     const swap = state.visual?.swap;
     if (!swap?.startedAt) return false;
@@ -1809,36 +1848,7 @@ function frame(now) {
     if (looping) frameHandle = requestAnimationFrame(frame);
     if (!state.chromeDirty && !swapBusy(now) && mode !== "graph") return;
     const view = prepareCanvas(canvas);
-    const structures = currentStructures();
-    const table = mode === "table" ? currentTable() : null;
-    const barCount = state.visual?.display?.length || state.array?.values?.length || 0;
-    const share = mode === "graph" || Boolean(table) || barCount;
-    const band = share && structures.length ? Math.min(view.height * 0.36, 24 + structures.length * 52) : 0;
-    const mainHeight = Math.max(40, view.height - band);
-    if (mode === "table") {
-        drawTable(view.ctx, view.width, mainHeight, table || { name: state.drawName, rows: [] }, now);
-    } else if (mode === "graph" && state.graph) {
-        drawGraph(view.ctx, view.width, mainHeight, {
-            model: state.graph,
-            visual: state.visual,
-            pendingId: state.pendingId,
-            pointer: state.pendingId != null ? state.pointerPos : null,
-            hoverId: state.hoverId,
-            directed: state.graph.directed,
-            weighted: Boolean(state.algo.weighted) && state.algo.id !== "live",
-            showDistance: state.algo.id === "dijkstra",
-        }, now);
-    } else if (barCount) {
-        drawArray(view.ctx, view.width, mainHeight, state.visual, now);
-    } else if (!structures.length) {
-        drawArray(view.ctx, view.width, view.height, state.visual, now);
-    }
-    if (structures.length) {
-        view.ctx.save();
-        if (band) view.ctx.translate(0, mainHeight);
-        drawStructures(view.ctx, view.width, band || view.height, structures, now);
-        view.ctx.restore();
-    }
+    paintBoard(view.ctx, view.width, view.height, now);
     if (state.chromeDirty) {
         renderTransport();
         state.chromeDirty = false;
@@ -2688,11 +2698,64 @@ document.querySelector("#watch")?.addEventListener("input", (event) => {
     state.watch = event.target.value;
     markDirty();
 });
-document.querySelector("#export-png")?.addEventListener("click", () => {
+function captureBoard() {
+    const rect = canvas.getBoundingClientRect();
+    const fit = Math.min(1, 640 / Math.max(1, rect.width), 480 / Math.max(1, rect.height));
+    const width = Math.max(2, Math.round(rect.width * fit));
+    const height = Math.max(2, Math.round(rect.height * fit));
+    const board = document.createElement("canvas");
+    board.width = width;
+    board.height = height;
+    const ctx = board.getContext("2d", { willReadFrequently: true });
+    if (state.visual?.display) state.visual.shown = state.visual.display.slice();
+    paintBoard(ctx, width, height, 0);
+    return { width, height, data: ctx.getImageData(0, 0, width, height).data };
+}
+
+async function exportAnimation() {
+    if (state.playing) pause();
+    if (!prepare() || !state.ops.length) {
+        state.message = "还没有可以导出的步骤。";
+        markDirty();
+        return;
+    }
+    const cursor = state.cursor;
+    const maxFrames = 90;
+    const stride = Math.max(1, Math.ceil(state.ops.length / maxFrames));
+    state.message = "正在把这一轮步骤画成动图…";
+    markDirty();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const frames = [];
+    try {
+        state.visual = freshVisual();
+        state.cursor = 0;
+        frames.push(captureBoard());
+        for (let index = 0; index < state.ops.length; index += 1) {
+            applyOne(state.ops[index], false);
+            state.cursor = index + 1;
+            if ((index + 1) % stride === 0 || index === state.ops.length - 1) frames.push(captureBoard());
+            if (index % 12 === 11) await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+    } finally {
+        state.visual = freshVisual();
+        for (let index = 0; index < cursor; index += 1) applyOne(state.ops[index], false);
+        state.cursor = cursor;
+    }
+    const gif = encodeGif(frames, 12);
+    const blob = new Blob([gif], { type: "image/gif" });
     const link = document.createElement("a");
-    link.href = canvas.toDataURL("image/png");
-    link.download = `${currentFileName().replace(/\.cpp$/, "") || "algviz"}.png`;
+    link.href = URL.createObjectURL(blob);
+    link.download = `${currentFileName().replace(/\.cpp$/, "") || "algviz"}.gif`;
     link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+    state.message = stride > 1
+        ? `已导出 GIF 动图，共 ${frames.length} 帧。步骤较多，隔 ${stride} 步取了一帧。`
+        : `已导出 GIF 动图，共 ${frames.length} 帧。`;
+    markDirty();
+}
+
+document.querySelector("#export-png")?.addEventListener("click", () => {
+    exportAnimation();
 });
 document.querySelector("#export-json")?.addEventListener("click", () => {
     const payload = state.ops.map((step, index) => ({
