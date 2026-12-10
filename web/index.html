@@ -40,7 +40,12 @@
                 <div id="tabs" class="tabs"></div>
             </div>
             <main id="welcome" class="welcome">
-                <div id="welcome-list" class="welcome-list"></div>
+                <div id="welcome-list" class="welcome-list">
+                    <div class="welcome-doc">
+                        <h1>算法可视化</h1>
+                        <p id="boot-note">正在打开页面…</p>
+                    </div>
+                </div>
             </main>
             <main id="stage" class="stage" hidden>
                 <section class="stage-intro">
@@ -175,6 +180,20 @@
             <span>C++</span>
         </footer>
     </div>
+    <script>
+        function showBootFailure() {
+            const note = document.querySelector("#boot-note");
+            if (!note || window.__algvizBooted) return;
+            note.textContent = "脚本没有加载成功。请强制刷新一次（电脑上按 Ctrl+Shift+R）。";
+        }
+        window.addEventListener("error", showBootFailure);
+        window.addEventListener("unhandledrejection", showBootFailure);
+        setTimeout(() => {
+            const note = document.querySelector("#boot-note");
+            if (!note || window.__algvizBooted) return;
+            note.textContent = "脚本还没跑起来。请强制刷新一次（电脑上按 Ctrl+Shift+R）。";
+        }, 4000);
+    </script>
     <script type="module" src="src/main.js"></script>
 </body>
 </html>
