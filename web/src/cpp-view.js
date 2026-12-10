@@ -248,39 +248,39 @@ export function liveLegend({ graph, structures, drawName, table }) {
     const items = [];
     if (graph) {
         items.push(
-            { swatch: "#ffffff", border: "#202124", label: "图节点" },
-            { swatch: "#2ecc71", label: "当前节点" },
-            { swatch: "#e53935", label: "已访问" },
-            { swatch: "#3dd68c", label: "选中的边", line: true },
+            { swatch: "#2f6bff", label: "图节点" },
+            { swatch: "#ffe14a", label: "当前节点" },
+            { swatch: "#ff7a18", label: "已访问" },
+            { swatch: "#ffe14a", label: "选中的边", line: true },
         );
     }
     if (table) {
         items.push(
-            { swatch: "#2f80ed", label: table.name ? `vector<vector<int>> ${table.name}` : "二维表" },
-            { swatch: "#f1c40f", label: "当前格" },
+            { swatch: "#2f6bff", label: table.name ? `vector<vector<int>> ${table.name}` : "二维表" },
+            { swatch: "#ffe14a", label: "当前格" },
         );
     } else if (drawName) {
         items.push(
-            { swatch: "#2f80ed", label: drawName ? `vector<int> ${drawName}` : "vector<int>" },
-            { swatch: "#f1c40f", label: "当前关注" },
-            { swatch: "#e53935", label: "正在变化" },
-            { swatch: "#1f9d55", label: "已经确定" },
+            { swatch: "#2f6bff", label: drawName ? `vector<int> ${drawName}` : "vector<int>" },
+            { swatch: "#ffe14a", label: "当前关注" },
+            { swatch: "#ff7a18", label: "正在变化" },
+            { swatch: "#f4f4f4", label: "已经确定" },
         );
     }
     if (structures?.some((item) => item.kind === "queue")) {
         items.push(
-            { swatch: "#1f9d55", label: "queue<int> 队头" },
-            { swatch: "#3d74d6", label: "queue<int> 队尾" },
+            { swatch: "#ffe14a", label: "queue<int> 队头" },
+            { swatch: "#ff7a18", label: "queue<int> 队尾" },
         );
     }
     if (structures?.some((item) => item.kind === "stack")) {
         items.push(
-            { swatch: "#2f80ed", label: "stack<int> 栈底" },
-            { swatch: "#e39b32", label: "stack<int> 栈顶" },
+            { swatch: "#2f6bff", label: "stack<int> 栈底" },
+            { swatch: "#ff7a18", label: "stack<int> 栈顶" },
         );
     }
     if (structures?.some((item) => item.kind === "vector")) {
-        items.push({ swatch: "#7eb6f6", label: "其他 vector<int>" });
+        items.push({ swatch: "#7aa2ff", label: "其他 vector<int>" });
     }
     return items;
 }

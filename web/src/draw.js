@@ -75,11 +75,21 @@ export function hitEdge(nodes, edges, px, py, metrics) {
     return found;
 }
 
+const INK = "#111111";
+const BLUE = "#2f6bff";
+const YELLOW = "#ffe14a";
+const ORANGE = "#ff7a18";
+const PAPER = "#f4f4f4";
+
+function inkFor(color) {
+    return color === YELLOW || color === PAPER ? INK : "#ffffff";
+}
+
 function drawGrid(ctx, width, height) {
     ctx.save();
-    ctx.fillStyle = "#1e1e1e";
+    ctx.fillStyle = INK;
     ctx.fillRect(0, 0, width, height);
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
+    ctx.strokeStyle = "rgba(255, 225, 74, 0.16)";
     ctx.lineWidth = 1;
     const gap = 28;
     for (let x = gap; x < width; x += gap) {
@@ -178,7 +188,7 @@ export function drawGraph(ctx, width, height, scene, time) {
         );
         const start = trimToCircle(from, to, metrics.radius);
         const end = trimToCircle(to, from, metrics.radius + (directed ? 2 : 0));
-        const color = focused ? "#e39b32" : chosen ? "#3dd68c" : "#c5c5c5";
+        const color = focused ? ORANGE : chosen ? YELLOW : "#8a8a8a";
         const lineWidth = focused ? 5 : chosen ? 4 : 2;
         if (directed) drawArrow(ctx, start, end, color, lineWidth, false);
         else drawLine(ctx, start, end, color, lineWidth, false);
@@ -209,7 +219,7 @@ export function drawGraph(ctx, width, height, scene, time) {
             if (!fromNode || !toNode) continue;
             const from = trimToCircle(nodePoint(fromNode, metrics), nodePoint(toNode, metrics), metrics.radius);
             const to = trimToCircle(nodePoint(toNode, metrics), nodePoint(fromNode, metrics), metrics.radius);
-            drawLine(ctx, from, to, "#3d74d6", 2.5, true);
+            drawLine(ctx, from, to, BLUE, 2.5, true);
         }
     } else if (showDistance) {
         for (const [child, parentId] of parent) {
@@ -220,7 +230,7 @@ export function drawGraph(ctx, width, height, scene, time) {
             if (!fromNode || !toNode) continue;
             const from = trimToCircle(nodePoint(fromNode, metrics), nodePoint(toNode, metrics), metrics.radius);
             const to = trimToCircle(nodePoint(toNode, metrics), nodePoint(fromNode, metrics), metrics.radius + 2);
-            drawArrow(ctx, from, to, "#3d74d6", 2.5, true);
+            drawArrow(ctx, from, to, BLUE, 2.5, true);
         }
     }
 
@@ -229,7 +239,7 @@ export function drawGraph(ctx, width, height, scene, time) {
         if (fromNode) {
             const from = nodePoint(fromNode, metrics);
             const start = trimToCircle(from, pointer, metrics.radius);
-            drawLine(ctx, start, pointer, "rgba(242, 184, 32, 0.95)", 3, true);
+            drawLine(ctx, start, pointer, YELLOW, 3, true);
         }
     }
 
@@ -245,32 +255,33 @@ export function drawGraph(ctx, width, height, scene, time) {
         ctx.shadowOffsetY = 4;
         ctx.beginPath();
         ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
-        ctx.fillStyle = stateName === "visited" ? "#e53935" : stateName === "active" ? "#2ecc71" : "#ffffff";
+        const nodeFill = stateName === "visited" ? ORANGE : stateName === "active" ? YELLOW : BLUE;
+        ctx.fillStyle = nodeFill;
         ctx.fill();
         ctx.shadowColor = "transparent";
         ctx.lineWidth = node.id === pendingId ? 4 : focused ? 3.5 : 2;
-        ctx.strokeStyle = node.id === pendingId ? "#f1c40f" : focused ? "#e39b32" : node.id === hoverId ? "#2f80ed" : "#202124";
+        ctx.strokeStyle = node.id === pendingId ? YELLOW : focused ? ORANGE : node.id === hoverId ? PAPER : INK;
         ctx.stroke();
         if (model.startId === node.id) {
             ctx.beginPath();
             ctx.arc(point.x, point.y, radius + 6, 0, Math.PI * 2);
-            ctx.strokeStyle = "#2f80ed";
+            ctx.strokeStyle = YELLOW;
             ctx.lineWidth = 2;
             ctx.stroke();
         }
-        ctx.fillStyle = stateName === "default" ? "#1c2834" : "#ffffff";
+        ctx.fillStyle = inkFor(nodeFill);
         ctx.font = `700 ${Math.round(radius * 0.72)}px "WenQuanYi Micro Hei", "PingFang SC", sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(String(node.id), point.x, point.y + 0.5);
         ctx.restore();
-        if (stateName === "visited") drawBadge(ctx, point.x + radius * 0.72, point.y - radius * 0.72, "访", "#e53935");
-        else if (stateName === "active") drawBadge(ctx, point.x + radius * 0.72, point.y - radius * 0.72, "今", "#1f9d55");
+        if (stateName === "visited") drawBadge(ctx, point.x + radius * 0.72, point.y - radius * 0.72, "访", ORANGE);
+        else if (stateName === "active") drawBadge(ctx, point.x + radius * 0.72, point.y - radius * 0.72, "今", YELLOW);
 
         const order = visual?.order.get(node.id);
         const distance = showDistance ? visual?.distance.get(node.id) : undefined;
         if (order != null) {
-            drawBadge(ctx, point.x + radius * 0.7, point.y - radius * 0.75, String(order + 1), "#1f5fbf");
+            drawBadge(ctx, point.x + radius * 0.7, point.y - radius * 0.75, String(order + 1), BLUE);
         }
         if (distance != null) {
             ctx.font = "700 12px WenQuanYi Micro Hei, PingFang SC, sans-serif";
@@ -323,23 +334,23 @@ function drawBadge(ctx, x, y, text, color) {
 
 function barColor(index, visual) {
     if (visual.sorted.has(index) || visual.mode === "found" && visual.highlights.includes(index)) {
-        return "#1f9d55";
+        return PAPER;
     }
     if (visual.mode === "search" && visual.range && (index < visual.range.left || index > visual.range.right)) {
-        return "#c5ced6";
+        return "#3a3a3a";
     }
     if (!visual.highlights.includes(index)) {
         if (visual.mode === "search" && visual.range && index >= visual.range.left && index <= visual.range.right) {
-            return "#7eb6f6";
+            return "#7aa2ff";
         }
-        return "#2f80ed";
+        return BLUE;
     }
-    if (visual.mode === "swap") return "#e53935";
-    if (visual.mode === "assign") return "#3d74d6";
-    if (visual.mode === "window") return "#e39b32";
-    if (visual.mode === "search" || visual.mode === "compare") return "#f1c40f";
-    if (visual.mode === "done" || visual.mode === "found") return "#1f9d55";
-    return "#2f80ed";
+    if (visual.mode === "swap") return ORANGE;
+    if (visual.mode === "assign") return "#5b8cff";
+    if (visual.mode === "window") return ORANGE;
+    if (visual.mode === "search" || visual.mode === "compare") return YELLOW;
+    if (visual.mode === "done" || visual.mode === "found") return PAPER;
+    return BLUE;
 }
 
 export function drawArray(ctx, width, height, visual, time) {
@@ -388,7 +399,7 @@ export function drawArray(ctx, width, height, visual, time) {
         ctx.shadowBlur = 10;
         ctx.shadowOffsetY = 6;
         ctx.fillStyle = color;
-        roundRect(ctx, x, y, barWidth, barHeight, 8);
+        roundRect(ctx, x, y, barWidth, barHeight, 0);
         ctx.fill();
         ctx.restore();
         if (visual.sorted?.has(index)) markBar(ctx, x, y, barWidth, barHeight, "sorted");
@@ -400,7 +411,7 @@ export function drawArray(ctx, width, height, visual, time) {
             ctx.fillText(visual.mode === "search" ? "查" : "比", x + barWidth / 2, y + 12);
         }
 
-        ctx.fillStyle = color === "#f1c40f" ? "#1c2834" : "#ffffff";
+        ctx.fillStyle = inkFor(color);
         ctx.font = `700 ${Math.max(11, Math.min(16, barWidth * 0.42))}px "WenQuanYi Micro Hei", "PingFang SC", sans-serif`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -459,13 +470,13 @@ export function drawTable(ctx, width, height, table) {
         for (let column = 0; column < cols; column += 1) {
             const x = label + column * (cellW + gap);
             const hot = focus.has(`${rowIndex},${column}`);
-            ctx.fillStyle = hot ? "#f1c40f" : "#2f80ed";
+            ctx.fillStyle = hot ? YELLOW : BLUE;
             if (rounded) {
                 roundRect(ctx, x, y, cellW, cellH, 4);
                 ctx.fill();
             } else ctx.fillRect(x, y, cellW, cellH);
             const value = row[column];
-            ctx.fillStyle = hot ? "#1c2834" : "#ffffff";
+            ctx.fillStyle = hot ? INK : "#ffffff";
             ctx.fillText(value == null || Number.isNaN(value) ? "" : String(value), x + cellW / 2, y + cellH / 2);
         }
     });
@@ -477,9 +488,9 @@ export function drawStructures(ctx, width, height, structures) {
     structures.forEach((item, row) => {
         const top = row * rowHeight;
         const cells = item.values || [];
-        ctx.fillStyle = "#252526";
+        ctx.fillStyle = "#161616";
         ctx.fillRect(0, top, width, rowHeight);
-        ctx.fillStyle = "#bbbbbb";
+        ctx.fillStyle = PAPER;
         ctx.font = "12px WenQuanYi Micro Hei, PingFang SC, sans-serif";
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
@@ -503,10 +514,11 @@ export function drawStructures(ctx, width, height, structures) {
             const y = top + Math.max(4, (rowHeight - size) / 2);
             const front = item.kind === "queue" && index === 0;
             const back = index === cells.length - 1;
-            ctx.fillStyle = front ? "#1f9d55" : back ? (item.kind === "stack" ? "#e39b32" : "#3d74d6") : "#2f80ed";
-            roundRect(ctx, x, y, size, Math.min(size, rowHeight - 8), 4);
+            const cell = front ? YELLOW : back ? ORANGE : BLUE;
+            ctx.fillStyle = cell;
+            roundRect(ctx, x, y, size, Math.min(size, rowHeight - 8), 0);
             ctx.fill();
-            ctx.fillStyle = "#ffffff";
+            ctx.fillStyle = inkFor(cell);
             ctx.font = `700 ${Math.max(10, Math.min(13, size * 0.42))}px WenQuanYi Micro Hei, PingFang SC, sans-serif`;
             ctx.textAlign = "center";
             ctx.fillText(String(value), x + size / 2, y + Math.min(size, rowHeight - 8) / 2);
