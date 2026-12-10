@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { clampShare, loadSplit, saveSplit, shareFromPointer } from "../src/split.js";
+import { clampShare, clampVars, loadSplit, saveSplit, shareFromPointer } from "../src/split.js";
 
 function memory() {
     const data = new Map();
@@ -19,7 +19,11 @@ test("分隔比例会限制最小宽度，并在刷新后保持", () => {
     const loaded = loadSplit(storage);
     assert.equal(loaded.desktop, 0.66);
     assert.equal(loaded.mobile, 0.3);
+    assert.equal(loaded.vars, 0.32);
     assert.equal(loadSplit(memory()).desktop, 0.4);
+    const again = memory();
+    saveSplit(again, { desktop: 0.5, mobile: 0.5, vars: 0.9 });
+    assert.equal(loadSplit(again).vars, clampVars(0.9));
 });
 
 test("向右拖分隔条时，左边的代码区变宽", () => {
