@@ -1424,6 +1424,19 @@ button, input, select, .intro-cards article, .intro-faq details { border-radius:
     color: #ffd400;
 }
 
+.panel-toggles button {
+    border: 2px solid #111111;
+    border-radius: 0;
+    background: #ffd400;
+    color: #111111;
+    font-weight: 700;
+}
+
+.panel-toggles button:hover {
+    background: #111111;
+    color: #ffd400;
+}
+
 @keyframes intro-wipe {
     from { width: 12%; }
     to { width: 48%; }
