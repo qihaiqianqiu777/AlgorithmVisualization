@@ -39,7 +39,7 @@ import {
     updateSource,
 } from "./files.js";
 import { toNorm } from "./geometry.js";
-import { BUBBLE_SOURCE, LiveCodeError, QUEUE_BFS_SOURCE, STACK_DFS_SOURCE, canvasMode, previewTable, runLiveCode, syncGraphSource } from "./fluxa-runner.js";
+import { BUBBLE_SOURCE, LiveCodeError, QUEUE_BFS_SOURCE, STACK_DFS_SOURCE, canvasMode, drawSpecFromSource, previewTable, runLiveCode, syncGraphSource } from "./fluxa-runner.js";
 import { DEFAULT_SPLIT, clampShare, loadSplit, saveSplit, shareFromPointer } from "./split.js";
 import {
     addEdge,
@@ -1110,8 +1110,9 @@ function renderOptions() {
             custom.className = "choice";
             const field = document.createElement("input");
             field.type = "text";
-            field.placeholder = "5, 1, 4, 2";
-            field.setAttribute("aria-label", "自定义数组");
+            field.value = state.array.values.join(", ");
+            field.placeholder = "用逗号输入，回车替换";
+            field.setAttribute("aria-label", "自定义数组，回车后替换柱子");
             field.style.width = "140px";
             field.addEventListener("change", () => {
                 const values = parseIntList(field.value);
@@ -2027,11 +2028,19 @@ function compileLive(autoplay, options = {}) {
         state.liveError = error instanceof LiveCodeError
             ? error
             : new LiveCodeError("这段代码没法运行", 1);
-        state.message = "";
-        if (options.resetOnError) {
-            state.ops = [];
-            state.cursor = 0;
-            state.prepared = false;
+        state.ops = [];
+        state.cursor = 0;
+        state.prepared = false;
+        state.playing = false;
+        state.message = formatLiveError(state.liveError);
+        const preview = drawSpecFromSource(source);
+        if (preview.values.length) {
+            state.liveKind = "array";
+            state.graph = null;
+            state.drawName = preview.name || "";
+            state.array = { values: preview.values, count: preview.values.length, target: 0, windowSize: 4 };
+            state.visual = createArrayVisual(preview.values);
+        } else if (options.resetOnError || !state.visual?.display?.length) {
             state.array = null;
             state.graph = null;
             state.visual = { display: [], note: "这段代码还不能运行。" };

@@ -293,6 +293,112 @@ export function matrixNamesFromSource(source) {
     return [...new Set(names)];
 }
 
+export function braceIssue(source) {
+    const text = String(source || "");
+    let depth = 0;
+    let line = 1;
+    let column = 1;
+    let mode = "code";
+    let closedLine = 0;
+    let initDepth = 0;
+    let lastCode = "";
+    let lineStarted = false;
+    const opens = [];
+    for (let index = 0; index < text.length; index += 1) {
+        const char = text[index];
+        const next = text[index + 1];
+        if (char === "\n") {
+            line += 1;
+            column = 1;
+            lineStarted = false;
+            if (mode === "line") mode = "code";
+            continue;
+        }
+        if (mode === "line") {
+            column += 1;
+            continue;
+        }
+        if (mode === "block") {
+            if (char === "*" && next === "/") {
+                mode = "code";
+                index += 1;
+                column += 2;
+            } else column += 1;
+            continue;
+        }
+        if (mode === "string" || mode === "char") {
+            if (char === "\\") {
+                index += 1;
+                column += 2;
+                continue;
+            }
+            if ((mode === "string" && char === "\"") || (mode === "char" && char === "'")) mode = "code";
+            column += 1;
+            continue;
+        }
+        if (char === "/" && next === "/") {
+            mode = "line";
+            index += 1;
+            column += 2;
+            continue;
+        }
+        if (char === "/" && next === "*") {
+            mode = "block";
+            index += 1;
+            column += 2;
+            continue;
+        }
+        if (char === "\"") {
+            mode = "string";
+            column += 1;
+            continue;
+        }
+        if (char === "'") {
+            mode = "char";
+            column += 1;
+            continue;
+        }
+        if (initDepth > 0) {
+            if (char === "{") initDepth += 1;
+            else if (char === "}") initDepth -= 1;
+            column += 1;
+            continue;
+        }
+        if (!lineStarted && !/\s/.test(char)) {
+            lineStarted = true;
+            if (depth === 0 && closedLine && column > 1) {
+                return {
+                    line: closedLine,
+                    column: 1,
+                    message: "这个右大括号把函数提前结束了。上面的 for 如果要包住后面几行，要先写左大括号。",
+                };
+            }
+        }
+        if (char === "{") {
+            if (lastCode === "=") {
+                initDepth = 1;
+            } else {
+                depth += 1;
+                opens.push(line);
+                closedLine = 0;
+            }
+        } else if (char === "}") {
+            if (depth === 0) {
+                return { line, column, message: "这里多了一个右大括号。" };
+            }
+            depth -= 1;
+            opens.pop();
+            if (depth === 0) closedLine = line;
+        }
+        if (!/\s/.test(char)) lastCode = char;
+        column += 1;
+    }
+    if (depth > 0) {
+        return { line: opens[opens.length - 1] || 1, column: 1, message: "这里的左大括号还没有配对的右大括号。" };
+    }
+    return null;
+}
+
 export function adjustMissingSemicolon(source, line, column, message) {
     if (!/expected ';'|应该有分号/.test(message || "")) return { line, column };
     const lines = String(source || "").split("\n");
@@ -614,6 +720,8 @@ function readStructures(state, kinds) {
 }
 
 export function runLiveCode(source) {
+    const braces = braceIssue(source);
+    if (braces) throw new LiveCodeError(braces.message, braces.line, braces.column);
     const prepared = prepareFluxaSource(source);
     const compiled = compile(prepared.source);
     const mapLine = (line) => {

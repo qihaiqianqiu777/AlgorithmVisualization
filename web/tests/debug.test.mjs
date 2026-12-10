@@ -12,7 +12,7 @@ import {
 } from "../src/breakpoints.js";
 import { matchesFileQuery } from "../src/files.js";
 import { parseIntList } from "../src/model.js";
-import { canvasMode, previewTable } from "../src/fluxa-runner.js";
+import { braceIssue, canvasMode, previewTable, runLiveCode } from "../src/fluxa-runner.js";
 import { decodeSource, encodeSource, parseRoute, shareHash, sourceStamp } from "../src/share.js";
 
 const lineTen = new Set([10]);
@@ -149,6 +149,33 @@ test("监视表达式和自定义数组、文件筛选", () => {
     assert.equal(parseIntList("a, 1"), null);
     assert.equal(matchesFileQuery("bubble.cpp", "Bub"), true);
     assert.equal(matchesFileQuery("bfs.cpp", "sort"), false);
+});
+
+test("少写左大括号时，错误指到多出来的右大括号，合法冒泡仍有步骤", () => {
+    const broken = `#include <bits/stdc++.h>
+using namespace std;
+
+int main() {
+    vector<int> arr = {5, 1, 4, 2, 8, 3};
+    int n = (int)arr.size();
+    for (int d = n - 1; d > 0; --d)
+        for (int i = 0; i < d; ++i) {
+            if (arr[i] > arr[i + 1]) {
+                swap(arr[i], arr[i + 1]);
+            }
+        }
+    }
+    return 0;
+}
+`;
+    const issue = braceIssue(broken);
+    assert.equal(issue.line, 13);
+    assert.match(issue.message, /右大括号/);
+    assert.throws(() => runLiveCode(broken), (error) => error.line === 13 && /右大括号/.test(error.message));
+    const fixed = broken.replace("for (int d = n - 1; d > 0; --d)\n", "for (int d = n - 1; d > 0; --d) {\n");
+    const result = runLiveCode(fixed);
+    assert.ok(result.ops.length > 0);
+    assert.deepEqual(result.values, [5, 1, 4, 2, 8, 3]);
 });
 
 test("分享链接能还原源码", () => {

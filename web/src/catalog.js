@@ -231,7 +231,7 @@ export const CATALOG = [
         code: BUBBLE_CODE,
         run: runBubble,
         legend: sortLegend,
-        hint: "点「随机数据」换一组数。播放时柱子会交换位置。",
+        hint: "点「随机数据」换一组数，或在「数据」里输入自己的整数。代码里的 {5, 1, 4, 2, 8, 3} 是示例，柱子用的是「数据」里的数。",
     },
     {
         id: "selection",
