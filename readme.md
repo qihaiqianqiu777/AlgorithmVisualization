@@ -2,10 +2,9 @@
 
 作者：[qihaiqianqiu777](https://github.com/qihaiqianqiu777)
 
-这个仓库有两部分：
+这个分支是网页版。合并进 `main` 之后，`main` 也只保留网页版。C++ / SFML 桌面程序在分支 [`desktop-sfml`](https://github.com/qihaiqianqiu777/AlgorithmVisualization/tree/desktop-sfml)，没有放在这里。
 
-- 根目录是原来的 C++ / SFML 桌面程序。
-- `web/` 是可以在浏览器里打开的网页版。桌面工程和网页版互不影响。
+网页版在 `web/`，是可以在浏览器里打开的静态页面。
 
 ## 版权
 
@@ -86,16 +85,7 @@ Monaco 和 Fluxa 已经打进 `web/vendor/`。只有改了 `web/src/monaco-entry
 
 ## 桌面版
 
-桌面版仍在仓库根目录，用 C++20 和 SFML 3。它和网页版分开，网页版的改动不会改这些源文件。
-
-依赖：C++20、SFML 3.0.2 或更高、CMake 3.10 或更高。
-
-```bash
-mkdir build && cd build
-cmake ..
-cmake --build .
-./AlgorithmVisualization
-```
+桌面版在分支 `desktop-sfml`。那个分支仍是原来的 C++20 和 SFML 3 工程，构建说明写在该分支的 readme 里。
 
 ## 检查网页版
 
