@@ -135,6 +135,7 @@ const state = {
     logOnly: false,
     watch: "",
     logs: [],
+    compiling: false,
     shareBreakpoints: [],
     fileQuery: "",
     pendingEdit: null,
@@ -390,7 +391,10 @@ function buildOps() {
 
 function prepare() {
     if (state.algo.id === "live") {
-        if (!state.prepared) compileLive(false);
+        if (!state.prepared) {
+            if (!state.compiling) compileLive(false);
+            return false;
+        }
         return Boolean(!state.liveError && state.ops.length);
     }
     if (state.prepared) return state.ops.length > 0;
@@ -429,14 +433,14 @@ function replayTo(cursor) {
 }
 
 function play() {
-    state.message = "";
+    if (!state.compiling) state.message = "";
     if (state.algo.id === "live" && state.liveError) {
         state.message = formatLiveError(state.liveError);
         markDirty();
         return;
     }
     if (!prepare()) {
-        state.message = state.algo.kind === "graph" ? "至少加一个节点，才能运行。" : "先生成一组数据。";
+        if (!state.compiling) state.message = state.algo.kind === "graph" ? "至少加一个节点，才能运行。" : "先生成一组数据。";
         markDirty();
         return;
     }
@@ -462,7 +466,7 @@ function step() {
         return;
     }
     if (!prepare()) {
-        state.message = state.algo.kind === "graph" ? "至少加一个节点，才能运行。" : "先生成一组数据。";
+        if (!state.compiling) state.message = state.algo.kind === "graph" ? "至少加一个节点，才能运行。" : "先生成一组数据。";
         markDirty();
         return;
     }
@@ -2062,76 +2066,94 @@ function positionEditorHighlight(line) {
     state.monaco?.highlightLine(next);
 }
 
-function compileLive(autoplay, options = {}) {
-    if (state.algo?.id !== "live") return;
-    const generation = options.generation ?? state.liveGeneration;
-    if (generation !== state.liveGeneration) return;
-    const source = state.monaco ? state.monaco.getValue() : BUBBLE_SOURCE;
-    const previousKind = state.liveKind;
-    const previousCursor = state.prepared ? state.cursor : 0;
+const compileWaits = new Map();
+let compileSerial = 0;
+let liveWorker = null;
+let liveWorkerFailed = false;
+
+function ensureLiveWorker() {
+    if (liveWorker || liveWorkerFailed) return liveWorker;
     try {
-        const result = runLiveCode(source);
-        state.liveError = null;
-        state.liveKind = result.kind;
-        state.message = result.ops.length
-            ? `已根据代码生成 ${result.ops.length} 步。点播放再看动画。`
-            : "这段代码没有产生可以播放的步骤。试试给 vector<int> 赋值，或写 addEdge 画一条边。";
-        state.ops = result.ops;
-        state.cursor = 0;
-        state.prepared = true;
-        state.wait = 0;
-        state.playing = Boolean(autoplay && result.ops.length);
-        state.breakArmed = BREAK_CLEAR;
-        state.liveVars = result.initialVars || { locals: [], globals: [] };
-        state.drawName = result.drawName || "";
-        if ((result.drawNames || []).length > 1 && result.drawName) {
-            state.message = `柱子画的是 vector<int> ${result.drawName}，其余 vector<int> 画在下面。`;
-        }
-        if (result.kind === "table") {
-            state.graph = null;
-            state.array = null;
-            state.visual = { display: [], note: "" };
-        } else if (result.kind === "graph" && result.graph) {
-            state.graph = applyLivePositions(result.graph);
-            saveLivePositions();
-            state.array = null;
-            state.visual = createGraphVisual();
-        } else {
-            state.graph = null;
-            state.array = { values: result.values, count: result.values.length, target: 0, windowSize: 4 };
-            state.visual = createArrayVisual(result.values);
-            if (!result.values.length && result.drawName) state.visual.note = `${result.drawName} 还没有写入`;
-        }
-        const kept = !autoplay && previousCursor > 0 && previousCursor <= result.ops.length ? previousCursor : 0;
-        const remembered = kept > 0 ? kept : storedCursor(source);
-        if (remembered > 0 && remembered <= result.ops.length) {
-            replayTo(remembered);
-            if (kept === 0) state.message = `已回到上次的第 ${remembered} 步。点播放继续。`;
-        }
-    } catch (error) {
-        state.playing = false;
-        state.wait = 0;
-        state.liveError = error instanceof LiveCodeError
-            ? error
-            : new LiveCodeError("这段代码没法运行", 1);
-        state.ops = [];
-        state.cursor = 0;
-        state.prepared = false;
-        state.playing = false;
-        state.message = formatLiveError(state.liveError);
-        const preview = drawSpecFromSource(source);
-        if (preview.values.length) {
-            state.liveKind = "array";
-            state.graph = null;
-            state.drawName = preview.name || "";
-            state.array = { values: preview.values, count: preview.values.length, target: 0, windowSize: 4 };
-            state.visual = createArrayVisual(preview.values);
-        } else if (options.resetOnError || !state.visual?.display?.length) {
-            state.array = null;
-            state.graph = null;
-            state.visual = { display: [], note: "这段代码还不能运行。" };
-        }
+        liveWorker = new Worker(new URL("./live-worker.js", import.meta.url), { type: "module" });
+        liveWorker.onmessage = (event) => finishCompileMessage(event.data || {});
+        liveWorker.onerror = () => {
+            liveWorkerFailed = true;
+            liveWorker = null;
+        };
+    } catch {
+        liveWorkerFailed = true;
+        liveWorker = null;
     }
+    return liveWorker;
+}
+
+function applyCompileSuccess(result, source, autoplay, previousCursor) {
+    state.compiling = false;
+    state.liveError = null;
+    state.liveKind = result.kind;
+    state.message = result.ops.length
+        ? `已根据代码生成 ${result.ops.length} 步。点播放再看动画。`
+        : "这段代码没有产生可以播放的步骤。试试给 vector<int> 赋值，或写 addEdge 画一条边。";
+    state.ops = result.ops;
+    state.cursor = 0;
+    state.prepared = true;
+    state.wait = 0;
+    state.playing = Boolean(autoplay && result.ops.length);
+    state.breakArmed = BREAK_CLEAR;
+    state.liveVars = result.initialVars || { locals: [], globals: [] };
+    state.drawName = result.drawName || "";
+    if ((result.drawNames || []).length > 1 && result.drawName) {
+        state.message = `柱子画的是 vector<int> ${result.drawName}，其余 vector<int> 画在下面。`;
+    }
+    if (result.kind === "table") {
+        state.graph = null;
+        state.array = null;
+        state.visual = { display: [], note: "" };
+    } else if (result.kind === "graph" && result.graph) {
+        state.graph = applyLivePositions(result.graph);
+        saveLivePositions();
+        state.array = null;
+        state.visual = createGraphVisual();
+    } else {
+        state.graph = null;
+        state.array = { values: result.values, count: result.values.length, target: 0, windowSize: 4 };
+        state.visual = createArrayVisual(result.values);
+        if (!result.values.length && result.drawName) state.visual.note = `${result.drawName} 还没有写入`;
+    }
+    const kept = !autoplay && previousCursor > 0 && previousCursor <= result.ops.length ? previousCursor : 0;
+    const remembered = kept > 0 ? kept : storedCursor(source);
+    if (remembered > 0 && remembered <= result.ops.length) {
+        replayTo(remembered);
+        if (kept === 0) state.message = `已回到上次的第 ${remembered} 步。点播放继续。`;
+    }
+}
+
+function applyCompileError(error, source, options) {
+    state.compiling = false;
+    state.playing = false;
+    state.wait = 0;
+    state.liveError = error instanceof LiveCodeError
+        ? error
+        : new LiveCodeError(error?.message || "这段代码没法运行", error?.line || 1, error?.column || 1);
+    state.ops = [];
+    state.cursor = 0;
+    state.prepared = false;
+    state.message = formatLiveError(state.liveError);
+    const preview = drawSpecFromSource(source);
+    if (preview.values.length) {
+        state.liveKind = "array";
+        state.graph = null;
+        state.drawName = preview.name || "";
+        state.array = { values: preview.values, count: preview.values.length, target: 0, windowSize: 4 };
+        state.visual = createArrayVisual(preview.values);
+    } else if (options.resetOnError || !state.visual?.display?.length) {
+        state.array = null;
+        state.graph = null;
+        state.visual = { display: [], note: "这段代码还不能运行。" };
+    }
+}
+
+function publishCompile(previousKind) {
     renderEditorChrome();
     renderLegend();
     if (state.liveKind !== previousKind) {
@@ -2139,6 +2161,55 @@ function compileLive(autoplay, options = {}) {
         renderOptions();
     }
     markDirty();
+}
+
+function compileLiveNow(source, autoplay, previousKind, previousCursor, options) {
+    try {
+        applyCompileSuccess(runLiveCode(source), source, autoplay, previousCursor);
+    } catch (error) {
+        applyCompileError(error, source, options);
+    }
+    publishCompile(previousKind);
+}
+
+function finishCompileMessage(data) {
+    const wait = compileWaits.get(data.id);
+    compileWaits.delete(data.id);
+    if (!wait || data.id !== compileSerial) return;
+    if (wait.generation !== state.liveGeneration || state.algo?.id !== "live") {
+        state.compiling = false;
+        return;
+    }
+    if (data.ok) applyCompileSuccess(data.result, wait.source, wait.autoplay, wait.previousCursor);
+    else applyCompileError(data, wait.source, wait.options);
+    publishCompile(wait.previousKind);
+}
+
+function compileLive(autoplay, options = {}) {
+    if (state.algo?.id !== "live") return;
+    const generation = options.generation ?? state.liveGeneration;
+    if (generation !== state.liveGeneration) return;
+    const source = state.monaco ? state.monaco.getValue() : BUBBLE_SOURCE;
+    const previousKind = state.liveKind;
+    const previousCursor = state.prepared ? state.cursor : 0;
+    const preview = drawSpecFromSource(source);
+    if (!state.prepared && preview.values.length) {
+        state.liveKind = "array";
+        state.array = { values: preview.values, count: preview.values.length, target: 0, windowSize: 4 };
+        state.visual = createArrayVisual(preview.values);
+        state.drawName = preview.name || "";
+    }
+    state.compiling = true;
+    state.message = "正在根据代码生成步骤…";
+    markDirty();
+    const worker = ensureLiveWorker();
+    if (!worker) {
+        compileLiveNow(source, autoplay, previousKind, previousCursor, options);
+        return;
+    }
+    const id = ++compileSerial;
+    compileWaits.set(id, { source, autoplay, previousKind, previousCursor, options, generation });
+    worker.postMessage({ id, source, generation });
 }
 
 function loadLiveExample(source) {
@@ -2170,6 +2241,14 @@ function applyFontSize(size, fromEditor = false) {
     try { saveFontSize(localStorage, next); } catch { /* 字号这次没写进本地存储。 */ }
 }
 
+function preloadMonaco() {
+    const load = () => {
+        import("../vendor/monaco.js").catch(() => { /* 预加载失败时，打开实时编辑再加载一次。 */ });
+    };
+    if ("requestIdleCallback" in window) requestIdleCallback(load, { timeout: 1200 });
+    else setTimeout(load, 300);
+}
+
 async function ensureMonaco(initial) {
     if (state.monaco) return state.monaco;
     const module = await import("../vendor/monaco.js");
@@ -2193,6 +2272,8 @@ async function ensureMonaco(initial) {
 async function openLive() {
     const generation = state.liveGeneration;
     setEditorMode(true);
+    state.message = "正在打开编辑器…";
+    markDirty();
     let source = sourceFor(state.userFileId);
     if (state.shareCode) {
         source = state.shareCode;
@@ -2320,10 +2401,18 @@ document.querySelector("#activity-files").addEventListener("click", () => {
 });
 
 window.addEventListener("hashchange", route);
-renderFileTree();
-renderWelcome();
-route();
-ensureFrame();
+window.__algvizBooted = true;
+try {
+    renderFileTree();
+    renderWelcome();
+    route();
+    ensureFrame();
+    preloadMonaco();
+} catch (error) {
+    const note = document.querySelector("#boot-note") || document.querySelector("#welcome-list");
+    if (note) note.textContent = `页面没有画出来：${error.message || "脚本出错了"}`;
+    console.error(error);
+}
 
 document.querySelector("#toggle-legend")?.addEventListener("click", () => {
     document.querySelector("#legend")?.classList.toggle("is-open");
