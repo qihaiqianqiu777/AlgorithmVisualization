@@ -1,0 +1,17 @@
+{
+  "name": "算法可视化",
+  "short_name": "算法可视化",
+  "description": "在浏览器里写 C++，一步一步可视化数组、二维表、队列、栈、图与递归调用树。",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#ffd400",
+  "theme_color": "#ffd400",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

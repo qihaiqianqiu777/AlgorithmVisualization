@@ -1,0 +1,10 @@
+# 网页依赖在 web/.gitignore
+
+# 编辑器个人设置
+.vscode/
+
+# 临时文件
+*.swp
+*.tmp
+*.bak
+*.log

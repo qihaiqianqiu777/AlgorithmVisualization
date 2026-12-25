@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#ffd400">
+    <title>算法可视化</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div id="intro" class="intro">
+        <header class="intro-bar">
+            <a class="activity-mark intro-mark" href="#/">AV</a>
+            <span>算法可视化</span>
+            <a class="intro-enter" href="#/live">打开编辑器</a>
+        </header>
+        <section class="intro-hero">
+            <p class="kicker">在浏览器里</p>
+            <h1>写 C++，看它一步一步走。</h1>
+            <p>数组会变成柱子，二维数组会变成表格，队列、栈和图也会跟着当前这一行变。不用安装编译器。</p>
+            <div class="intro-actions">
+                <a class="welcome-primary" href="#/live">写一段 C++ 看看</a>
+                <a class="welcome-secondary" href="#/bubble">先看冒泡排序</a>
+            </div>
+        </section>
+        <section class="intro-demo" aria-label="冒泡排序演示">
+            <ol id="intro-code">
+                <li>for (int end = n - 1; end &gt; 0; --end) {</li>
+                <li>    for (int i = 0; i &lt; end; ++i) {</li>
+                <li>        // 相邻两项拿出来比</li>
+                <li>        if (arr[i] &gt; arr[i + 1]) {</li>
+                <li>            swap(arr[i], arr[i + 1]);</li>
+                <li>        }</li>
+            </ol>
+            <canvas id="intro-board" width="640" height="280" aria-label="冒泡排序的柱子"></canvas>
+            <p class="intro-running">正在一步一步走</p>
+        </section>
+        <section class="intro-why">
+            <h2>用来看什么</h2>
+            <div class="intro-cards">
+                <article>
+                    <h3>每一行都能停</h3>
+                    <p>播放、单步、步过、步出。点行号可以下断点，变量面板能写条件。</p>
+                </article>
+                <article>
+                    <h3>数据长在画面上</h3>
+                    <p><code>vector&lt;int&gt;</code> 是柱子，<code>vector&lt;vector&lt;int&gt;&gt;</code> 是表格，<code>queue</code> 和 <code>stack</code> 是一排格子，<code>addEdge</code> 是图。</p>
+                </article>
+                <article>
+                    <h3>代码留在这台浏览器里</h3>
+                    <p>新建的文件存在本地。可以复制、下载，也可以把一段代码做成链接发给别人。</p>
+                </article>
+            </div>
+        </section>
+        <section class="intro-preview">
+            <h2>进去之后是这样</h2>
+            <div class="intro-mock" aria-hidden="true">
+                <div class="intro-mock-side">资源管理器</div>
+                <div class="intro-mock-code">live.cpp</div>
+                <div class="intro-mock-board">画面</div>
+            </div>
+            <p>左边是文件，中间是代码，右边是画面。底部播放。</p>
+        </section>
+        <section class="intro-faq">
+            <h2>常见问题</h2>
+            <details open>
+                <summary>要安装 C++ 吗？</summary>
+                <p>不用。代码在浏览器里解释，不是本机的 g++。</p>
+            </details>
+            <details>
+                <summary>能写哪些 C++？</summary>
+                <p>可以用 int、vector、map、函数、递归、if、for、while。暂不支持 struct、class、new、delete。</p>
+            </details>
+            <details>
+                <summary>改完代码会自己播放吗？</summary>
+                <p>不会。停手之后画面会按新代码重算，要点播放或单步才会动。</p>
+            </details>
+            <details>
+                <summary>桌面版还在吗？</summary>
+                <p>C++ / SFML 桌面程序在分支 desktop-sfml，不在这个网页里。</p>
+            </details>
+        </section>
+    </div>
+    <div class="ide" hidden>
+        <nav class="activity" aria-label="活动栏">
+            <button type="button" id="activity-files" class="is-on" title="资源管理器" aria-label="资源管理器">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h6l2 2h8v12H4z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+            </button>
+            <div class="activity-spacer"></div>
+            <a class="activity-mark" href="#/" title="算法可视化">AV</a>
+        </nav>
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-head">资源管理器</div>
+            <div class="sidebar-section">算法可视化</div>
+            <div id="file-tree"></div>
+            <input id="open-cpp" type="file" accept=".cpp,.cc,.cxx,.h,.hpp,text/plain" hidden>
+            <input id="import-workspace" type="file" accept=".json,application/json" hidden>
+            <div id="drag-ghost" class="drag-ghost" hidden></div>
+        </aside>
+        <div class="workbench">
+            <div class="titlebar">
+                <button type="button" id="sidebar-toggle" class="sidebar-toggle" aria-label="切换侧边栏">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+                </button>
+                <div id="tabs" class="tabs"></div>
+            </div>
+            <main id="welcome" class="welcome">
+                <div id="welcome-list" class="welcome-list">
+                    <div class="welcome-doc">
+                        <h1>算法可视化</h1>
+                        <p id="boot-note">正在打开页面…</p>
+                    </div>
+                </div>
+            </main>
+            <main id="stage" class="stage" hidden>
+                <section class="stage-intro">
+                    <div>
+                        <p id="algo-kicker" class="kicker"></p>
+                        <h1 id="algo-title"></h1>
+                        <p id="algo-subtitle"></p>
+                    </div>
+                    <div id="algo-options" class="options"></div>
+                </section>
+                <div class="workspace">
+                    <div id="splitter" class="splitter" role="separator" aria-orientation="vertical" aria-label="调整代码区和绘图区" aria-valuemin="20" aria-valuemax="80" title="拖动调整大小，双击恢复"></div>
+                    <section class="panel canvas-panel">
+                        <div class="panel-bar">
+                            <div id="tools" class="tools"></div>
+                            <p id="status" class="status" role="status"></p>
+                        </div>
+                        <div class="panel-toggles">
+                            <button type="button" id="toggle-legend">图例</button>
+                            <button type="button" id="toggle-vars">变量</button>
+                            <button type="button" id="toggle-help">语法</button>
+                            <button type="button" id="toggle-steps">步骤表</button>
+                            <button type="button" id="share-code">分享</button>
+                            <button type="button" id="export-png" title="把这一轮步骤后台导出成 GIF 动图">导出图</button>
+                            <button type="button" id="export-video" title="录制高清 WebM 视频">导出视频</button>
+                            <button type="button" id="export-json">导出步骤</button>
+                        </div>
+                        <div class="canvas-wrap">
+                            <p id="preview-badge" class="preview-badge" hidden>预览 · 第 0 步</p>
+                            <canvas id="board" aria-label="算法画布"></canvas>
+                        </div>
+                        <p id="caption" class="caption"></p>
+                        <div id="legend" class="legend"></div>
+                    </section>
+                    <aside class="panel code-panel">
+                        <div class="panel-bar">
+                            <h2 id="code-heading">代码</h2>
+                            <div class="font-size" role="group" aria-label="代码字号">
+                                <button type="button" id="font-down" title="减小字号" aria-label="减小字号">A−</button>
+                                <span id="font-size">14</span>
+                                <button type="button" id="font-up" title="增大字号" aria-label="增大字号">A+</button>
+                            </div>
+                            <div id="editor-actions" class="editor-actions" hidden>
+                                <button type="button" id="copy-code" title="复制当前代码"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3 11V3h8" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>复制</button>
+                                <button type="button" id="download-code" title="下载成 .cpp 文件"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2v8M5 7l3 3 3-3M3 13h10" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>下载</button>
+                            </div>
+                            <p id="progress" class="progress">0 / 0</p>
+                        </div>
+                        <div id="editor-wrap" hidden>
+                            <p class="cap-line">支持 int、vector、map、函数和递归。暂不支持 struct、class、new、delete。只运行当前这一个文件。断点只在这里可用，点行号左侧放下。</p>
+                            <div id="monaco">编辑器加载中…</div>
+                            <p id="editor-error" class="editor-error" role="alert" hidden></p>
+                            <details class="editor-help">
+                                <summary>这段 C++ 能写什么</summary>
+                                <p>编辑器基于 CodeMirror 6，支持 C++ 语法高亮、括号配对、自动缩进、代码折叠和查找替换（Ctrl+F），移动端也能顺畅输入。行号旁边的箭头可以折叠函数、循环和花括号里的代码，再点一次展开。代码栏的 A− / A+ 改字号，刷新后还记得。按住 Ctrl 滚动滚轮也可以改字号。代码由 Fluxa-WebCP 在浏览器里解释，不是本机的 g++。</p>
+                                <p>可以用 <code>int</code>、<code>long long</code>、<code>double</code>、<code>bool</code>、<code>char</code>、<code>string</code>、<code>vector</code>、<code>map</code>、<code>pair</code>、<code>tuple</code>、指针和引用，也可以写自己的函数和递归。<code>if</code>、<code>for</code>、<code>while</code>、范围 for、<code>cin</code> / <code>cout</code>、<code>swap</code>、<code>sort</code>、<code>#include</code>、<code>#define</code> 都可以。</p>
+                                <p>任意 <code>vector&lt;int&gt;</code> 都会画成柱子，不看变量名。有好几个时，被下标用得最多的那个画成柱子，其余的画在下面并标出名字。可以用 <code>// @algviz draw: 名字</code> 指定柱子。<code>queue&lt;int&gt;</code> 和 <code>stack&lt;int&gt;</code> 按类型画成格子。图里的 <code>bool</code> 数组写成 <code>true</code> 的下标会把对应节点标成已访问，<code>visit(u)</code> 也会。点行号左边可以下断点，播放到那一行会停下。报错会标在需要修改的那一行，并画红色波浪线。</p>
+                                <p>不支持 <code>struct</code> / <code>class</code>、<code>new</code> / <code>delete</code>。同一步停太久会当成死循环停下来，页面不会卡住。</p>
+                            </details>
+                        </div>
+                        <ol id="code-list"></ol>
+                        <div id="var-split" class="var-split" hidden role="separator" aria-orientation="horizontal" aria-label="调整变量区高度" title="拖动调整变量区高度，双击恢复"></div>
+                        <section id="var-panel" class="var-panel" hidden>
+                            <h2>变量</h2>
+                            <label class="condition">条件
+                                <input id="condition" type="text" placeholder="例如 i == 5 或 arr[2] > 10" aria-label="条件断点">
+                            </label>
+                            <div class="condition-row">
+                                <label>第 <input id="hit-count" type="number" min="1" value="1" aria-label="第几次成立才停下"> 次停</label>
+                                <label><input id="log-only" type="checkbox"> 只记录</label>
+                            </div>
+                            <label class="condition">监视
+                                <input id="watch" type="text" placeholder="例如 arr[0]" aria-label="监视表达式">
+                            </label>
+                            <p id="watch-value" class="watch-value"></p>
+                            <p id="condition-note" class="condition-note"></p>
+                            <ol id="log-list" class="log-list"></ol>
+                            <div id="var-list"></div>
+                            <details class="io-drawer">
+                                <summary>输入 / 输出（cin / cout）</summary>
+                                <label class="io-label">标准输入（cin）
+                                    <textarea id="stdin-input" rows="2" placeholder="在这里填入测试数据，例如：5 1 4 2 8"></textarea>
+                                </label>
+                                <div class="io-label">标准输出（cout）</div>
+                                <pre id="stdout-output" class="stdout-output">（无标准输出）</pre>
+                            </details>
+                        </section>
+                        <dl id="stats" class="stats"></dl>
+                    </aside>
+                </div>
+                <div class="view-switch">
+                    <button type="button" id="show-code">代码</button>
+                    <button type="button" id="show-board">画面</button>
+                    <button type="button" id="show-both">一起看</button>
+                </div>
+                <section class="transport" aria-label="播放控制">
+                    <div class="transport-main">
+                        <div class="transport-buttons">
+                            <button type="button" data-action="reset" title="重置（R）" aria-label="重置" aria-keyshortcuts="R">
+                                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8a4.8 4.8 0 1 0 1.2-3.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M3.1 2.6v3.1h3.1" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            </button>
+                            <span class="transport-gap" aria-hidden="true"></span>
+                            <button type="button" data-action="backstep" title="上一步（左方向键）" aria-label="上一步" aria-keyshortcuts="ArrowLeft">
+                                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 3.2 5.2 8 11 12.8Z"/></svg>
+                            </button>
+                            <button type="button" data-action="play" class="is-toggle" title="播放或暂停（空格）" aria-label="播放" aria-keyshortcuts="Space">
+                                <svg class="icon-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.2 3.1 12.6 8 5.2 12.9Z"/></svg>
+                                <svg class="icon-pause is-off" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 3h3v10h-3zm6 0h3v10h-3z"/></svg>
+                            </button>
+                            <button type="button" data-action="step" title="下一步，进入函数（右方向键）" aria-label="下一步" aria-keyshortcuts="ArrowRight">
+                                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 3.2 9.2 8 3.6 12.8Z"/><path d="M11 3.2h1.8v9.6H11z"/></svg>
+                            </button>
+                            <button type="button" class="live-only text-control" data-action="over" title="步过：跑完当前这一层调用" aria-label="步过">步过</button>
+                            <button type="button" class="live-only text-control" data-action="out" title="步出：跑到调用者" aria-label="步出">步出</button>
+                        </div>
+                        <div class="step-readout">
+                            <div id="step-label" class="step-label">第 0 / 0 步</div>
+                            <input id="step-range" type="range" min="0" max="1" value="0" aria-label="拖动跳到某一步">
+                        </div>
+                    </div>
+                    <label class="speed">
+                        速度
+                        <input id="speed" type="range" min="0.25" max="3" step="0.25" value="0.5">
+                        <span id="speed-label">0.5×</span>
+                    </label>
+                </section>
+                <p id="shortcut-bubble" class="shortcut-bubble" hidden>空格播放，左右方向键单步，R 重置。点行号左侧放断点。</p>
+                <p class="key-hint">空格播放/暂停，左右方向键单步，Home/End 跳首尾，R 重置；实时编辑支持 Ctrl+S 立刻运行、F10 步过、Shift+F11 步出、Ctrl+F 查找。</p>
+                <div id="step-table" class="step-table" hidden>
+                    <div class="step-table-bar">
+                        <input id="step-filter" type="search" placeholder="筛选行号、动作或函数名…" aria-label="筛选步骤">
+                        <span id="step-pager-info" class="step-pager-info"></span>
+                        <button type="button" id="step-prev-page">上一页</button>
+                        <button type="button" id="step-next-page">下一页</button>
+                        <button type="button" id="step-jump-cur">当前步</button>
+                    </div>
+                    <table>
+                        <caption>步骤表</caption>
+                        <thead><tr><th>步</th><th>行</th><th>动作</th><th>调用栈</th></tr></thead>
+                        <tbody id="step-rows"></tbody>
+                    </table>
+                </div>
+                <div id="step-live" class="sr-only" aria-live="polite"></div>
+            </main>
+        </div>
+        <footer class="statusbar">
+            <span id="status-file">就绪</span>
+            <span id="status-errors"></span>
+            <span>C++</span>
+        </footer>
+    </div>
+    <script>
+        function showBootFailure() {
+            const note = document.querySelector("#boot-note");
+            if (!note || window.__algvizBooted) return;
+            note.textContent = "脚本没有加载成功。请强制刷新一次（电脑上按 Ctrl+Shift+R）。";
+        }
+        window.addEventListener("error", showBootFailure);
+        window.addEventListener("unhandledrejection", showBootFailure);
+        setTimeout(() => {
+            const note = document.querySelector("#boot-note");
+            if (!note || window.__algvizBooted) return;
+            note.textContent = "脚本还没跑起来。请强制刷新一次（电脑上按 Ctrl+Shift+R）。";
+        }, 4000);
+    </script>
+    <!-- 入口只把各模块接起来，交互在 src/ 里按职责拆开。 -->
+    <script type="module" src="src/main.js"></script>
+</body>
+</html>
