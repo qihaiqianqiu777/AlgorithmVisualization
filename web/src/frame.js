@@ -19,8 +19,15 @@ import {
     evaluateExpression,
 } from "./breakpoints.js";
 import {
+    compareSettled,
+    compareSwapBusy,
+} from "./compare.js";
+import {
     drawArray,
+    drawCallTree,
+    drawCompareArrays,
     drawGraph,
+    drawHeapTree,
     drawStructures,
     drawTable,
     prepareCanvas,
@@ -43,6 +50,15 @@ function ensureFrame() {
 
 // 画面按类型分：二维表、图、一维柱子，下面再挂队列、栈和其他 vector。
 function paintBoard(ctx, width, height, now) {
+    if (state.algo.family === "sort" && state.compare) {
+        drawCompareArrays(ctx, width, height, state.compare, state.cursor, now);
+        return;
+    }
+    if (state.algo.id === "live" && state.showCallTree) {
+        const curStep = state.cursor > 0 ? state.ops[state.cursor - 1] : null;
+        drawCallTree(ctx, width, height, state.callTree, state.cursor, curStep?.activeCallId ?? -1);
+        return;
+    }
     const mode = canvasMode({
         algoId: state.algo.id,
         algoKind: state.algo.kind,
@@ -68,9 +84,13 @@ function paintBoard(ctx, width, height, now) {
             showDistance: state.algo.id === "dijkstra",
         }, now);
     } else if (barCount) {
-        drawArray(ctx, width, mainHeight, state.visual, now);
+        if (state.algo?.id === "live" && state.showHeapTree) {
+            drawHeapTree(ctx, width, mainHeight, state.visual, now, state.liveVars);
+        } else {
+            drawArray(ctx, width, mainHeight, state.visual, now, state.algo?.id === "live" ? state.liveVars : null);
+        }
     } else if (!structures.length) {
-        drawArray(ctx, width, height, state.visual, now);
+        drawArray(ctx, width, height, state.visual, now, state.algo?.id === 'live' ? state.liveVars : null);
     }
     if (structures.length) {
         ctx.save();
@@ -117,9 +137,10 @@ function frame(now) {
         liveKind: state.liveKind,
     });
     const hot = (state.visual?.highlights?.length || 0) > 0 || state.visual?.nodeState?.size;
-    const looping = state.playing || swapBusy(now) || !visualsSettled(state.visual) || (!reducedMotion && (hot || mode === "graph"));
+    const cmpBusy = compareSwapBusy(state.compare, now) || !compareSettled(state.compare);
+    const looping = state.playing || swapBusy(now) || !visualsSettled(state.visual) || cmpBusy || (!reducedMotion && (hot || mode === "graph"));
     if (looping) frameHandle = requestAnimationFrame(frame);
-    if (!state.chromeDirty && !swapBusy(now) && mode !== "graph") return;
+    if (!state.chromeDirty && !swapBusy(now) && visualsSettled(state.visual) && !cmpBusy && mode !== "graph") return;
     const view = prepareCanvas(dom.canvas);
     paintBoard(view.ctx, view.width, view.height, now);
     if (state.chromeDirty) {

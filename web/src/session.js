@@ -117,6 +117,17 @@ export const state = {
     userFileId: null,
     monaco: null,
     shareCode: "",
+    shareToken: "",
+    pendingLiveSource: "",
+    liveStdin: "",
+    liveStdout: "",
+    callTree: [],
+    showCallTree: false,
+    showHeapTree: false,
+    lineHits: {},
+    compareId: "",
+    compare: null,
+    barDrag: null,
 };
 
 const CURSOR_KEY = "algviz.cursor.v1";

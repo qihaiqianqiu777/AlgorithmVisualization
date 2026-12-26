@@ -5,7 +5,8 @@
 
 import { api } from "./api.js";
 import { dom, state } from "./session.js";
-import { hitEdge, hitNode } from "./draw.js";
+import { hitBar, hitCallTreeNode, hitEdge, hitNode } from "./draw.js";
+import { syncArraySource } from "./fluxa-runner.js";
 import { toNorm } from "./geometry.js";
 import {
     addEdge,
@@ -57,7 +58,70 @@ function connectFrom(id) {
     else api.markDirty();
 }
 
+function liveArrayEditable() {
+    return Boolean(
+        state.algo?.id === "live"
+        && state.liveKind === "array"
+        && !state.showCallTree
+        && !state.showHeapTree
+        && state.drawName
+        && state.visual?.display?.length
+    );
+}
+
+function commitLiveArray(values, message) {
+    if (!state.monaco || !state.drawName) return;
+    const result = syncArraySource(state.monaco.getValue(), state.drawName, values);
+    if (!result.ok) {
+        state.message = result.reason;
+        api.markDirty();
+        return;
+    }
+    state.editorLine = -1;
+    state.monaco.setValue(result.source);
+    api.persistEditor();
+    api.compileLive(false);
+    state.message = message || `已更新 ${state.drawName} 并写回代码。`;
+    api.markDirty();
+}
+
 function onPointerDown(event) {
+    if (event.button === 0 && state.algo?.id === "live" && state.showCallTree) {
+        const point = boardPoint(event);
+        const rect = dom.canvas.getBoundingClientRect();
+        const hit = hitCallTreeNode(rect.width, rect.height, state.callTree, state.cursor, point.x, point.y);
+        if (hit) {
+            api.seekTo(hit.enteredAt);
+            const sig = hit.args ? `${hit.fn}(${hit.args})` : `${hit.fn}()`;
+            state.message = `已跳转到 ${sig}（第 ${hit.enteredAt} 步）。`;
+            api.markDirty();
+        }
+        return;
+    }
+    if (event.button === 0 && liveArrayEditable()) {
+        const point = boardPoint(event);
+        const rect = dom.canvas.getBoundingClientRect();
+        const structures = api.currentStructures();
+        const band = structures.length ? Math.min(rect.height * 0.36, 24 + structures.length * 52) : 0;
+        const mainHeight = Math.max(40, rect.height - band);
+        const hit = hitBar(rect.width, mainHeight, state.visual.display, point.x, point.y, state.liveVars);
+        if (hit) {
+            if (api.editingLocked()) {
+                api.lockNotice("重置后可以拖动或点击柱子修改数组。", null);
+                return;
+            }
+            state.barDrag = {
+                id: event.pointerId,
+                index: hit.index,
+                startY: point.y,
+                startVal: Number(hit.value) || 0,
+                currentVal: Number(hit.value) || 0,
+                moved: false,
+            };
+            dom.canvas.setPointerCapture(event.pointerId);
+            return;
+        }
+    }
     if (!api.graphPage()) return;
     const point = boardPoint(event);
     state.pointerPos = point;
@@ -84,6 +148,21 @@ function onPointerMove(event) {
     if (dom.stage.hidden) return;
     const point = boardPoint(event);
     state.pointerPos = point;
+    if (state.barDrag && event.pointerId === state.barDrag.id && event.buttons !== 0) {
+        const dy = state.barDrag.startY - point.y;
+        if (Math.abs(dy) > 4) state.barDrag.moved = true;
+        if (state.barDrag.moved) {
+            const nextVal = Math.max(-99, Math.min(999, Math.round(state.barDrag.startVal + dy / 8)));
+            if (nextVal !== state.barDrag.currentVal) {
+                state.barDrag.currentVal = nextVal;
+                state.visual.display[state.barDrag.index] = nextVal;
+                if (state.visual.shown) state.visual.shown[state.barDrag.index] = nextVal;
+                state.message = `拖动调整 ${state.drawName}[${state.barDrag.index}] = ${nextVal}`;
+                api.markDirty();
+            }
+        }
+        return;
+    }
     if (api.graphPage()) {
         const hit = currentHit(point);
         state.hoverId = hit.node?.id ?? null;
@@ -104,6 +183,24 @@ function onPointerMove(event) {
 }
 
 function onPointerUp(event) {
+    if (state.barDrag && event.pointerId === state.barDrag.id) {
+        const drag = state.barDrag;
+        state.barDrag = null;
+        if (drag.moved) {
+            const nextValues = state.visual.display.slice();
+            nextValues[drag.index] = drag.currentVal;
+            commitLiveArray(nextValues, `已将 ${state.drawName}[${drag.index}] 改为 ${drag.currentVal} 并写回代码。`);
+        } else {
+            const input = window.prompt(`修改 ${state.drawName}[${drag.index}] 的整数值：`, String(drag.startVal));
+            if (input !== null && /^-?\d+$/.test(input.trim())) {
+                const val = Number(input.trim());
+                const nextValues = state.visual.display.slice();
+                nextValues[drag.index] = val;
+                commitLiveArray(nextValues, `已将 ${state.drawName}[${drag.index}] 改为 ${val} 并写回代码。`);
+            }
+        }
+        return;
+    }
     const drag = state.pointer;
     if (!drag || event.pointerId !== drag.id) return;
     state.pointer = null;

@@ -17,7 +17,7 @@ Copyright (c) 2026 qihaiqianqiu777
 网页版的编辑器和解释器来自这两个项目：
 
 - Fluxa-WebCP：<https://github.com/Stasshe/Fluxa-WebCP>
-- Monaco Editor：<https://github.com/microsoft/monaco-editor>
+- CodeMirror 6：<https://codemirror.net/>
 
 ## 网页版怎么打开
 
@@ -30,7 +30,7 @@ python3 -m http.server 8080
 
 然后打开 <http://localhost:8080>。不要直接双击 `index.html`，浏览器会拦住里面的模块脚本。
 
-Monaco 和 Fluxa 已经打进 `web/vendor/`。只有改了 `web/src/monaco-entry.js` 或升级依赖时，才需要在 `web/` 里执行 `npm install` 和 `npm run build`。
+CodeMirror 6 和 Fluxa 已经打包进 `web/vendor/`（总计约 748 KB）。只有改了 `web/src/editor-cm.js` 或升级依赖时，才需要在 `web/` 里执行 `npm install` 和 `npm run build`。
 
 部署时把网站根目录指到 `web`，上传 `index.html`、`styles.css`、`favicon.svg`、`src/` 和 `vendor/`，不要上传 `node_modules`。
 

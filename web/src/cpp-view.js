@@ -284,6 +284,12 @@ export function liveLegend({ graph, structures, drawName, table }) {
             { swatch: "#ff7a18", label: "stack<int> 栈顶" },
         );
     }
+    if (structures?.some((item) => item.kind === "pq_max" || item.kind === "pq_min")) {
+        items.push({ swatch: "#ff7a18", label: "priority_queue 堆顶" });
+    }
+    if (structures?.some((item) => item.kind === "map")) {
+        items.push({ swatch: "#ffe14a", label: "map 键值对" });
+    }
     if (structures?.some((item) => item.kind === "vector")) {
         items.push({ swatch: "#7aa2ff", label: "其他 vector<int>" });
     }

@@ -13,6 +13,8 @@ import {
     settleArraySwap,
 } from "./algorithms.js";
 import { BREAK_CLEAR, cursorAfter } from "./breakpoints.js";
+import { CATALOG } from "./catalog.js";
+import { createCompareState, replayCompareTo, stepCompareAt } from "./compare.js";
 import {
     graphFromSample,
     randomInts,
@@ -60,6 +62,8 @@ function openAlgo(algo, keep = null) {
     state.lastTap = null;
     state.codeAlgo = null;
     state.liveError = null;
+    if (algo.family !== "sort" || state.compareId === algo.id) state.compareId = "";
+    state.compare = null;
     if (algo.id === "live") {
         api.openLive();
         return;
@@ -105,7 +109,23 @@ function prepare() {
         return Boolean(!state.liveError && state.ops.length);
     }
     if (state.prepared) return state.ops.length > 0;
-    state.ops = buildOps();
+    if (state.algo.family === "sort" && state.compareId && state.compareId !== state.algo.id) {
+        const secondary = CATALOG.find((item) => item.id === state.compareId && item.family === "sort");
+        if (secondary) {
+            state.compare = createCompareState(state.algo, secondary, state.array.values);
+            const padded = state.compare.primary.ops.slice();
+            while (padded.length < state.compare.maxSteps) {
+                padded.push({ type: "Trace", cur: -1, next: -1, codeLine: -1, duration: 0.14, value: 0 });
+            }
+            state.ops = padded;
+        } else {
+            state.compare = null;
+            state.ops = buildOps();
+        }
+    } else {
+        state.compare = null;
+        state.ops = buildOps();
+    }
     state.cursor = 0;
     state.visual = api.freshVisual();
     state.prepared = true;
@@ -118,6 +138,9 @@ function applyOne(step, animate) {
     if (api.showingGraph()) {
         applyGraphStep(state.visual, step, state.algo.id, Boolean(state.graph?.directed));
         return;
+    }
+    if (state.compare) {
+        stepCompareAt(state.compare, state.cursor, animate, state.speed, reducedMotion);
     }
     applyArrayStep(state.visual, step);
     if (!state.visual.swap) return;
@@ -132,8 +155,16 @@ function applyOne(step, animate) {
 // 单步后退、拖动进度和步过都是整段重放，不靠反向操作。重放时不做交换动画。
 function replayTo(cursor) {
     state.visual = api.freshVisual();
-    for (let index = 0; index < cursor; index += 1) applyOne(state.ops[index], false);
-    if (!api.showingGraph()) settleArraySwap(state.visual);
+    if (state.compare) {
+        replayCompareTo(state.compare, cursor);
+        for (let index = 0; index < cursor; index += 1) {
+            applyArrayStep(state.visual, state.ops[index]);
+            settleArraySwap(state.visual);
+        }
+    } else {
+        for (let index = 0; index < cursor; index += 1) applyOne(state.ops[index], false);
+        if (!api.showingGraph()) settleArraySwap(state.visual);
+    }
     state.cursor = cursor;
     state.breakArmed = BREAK_CLEAR;
     api.syncConditionWas();
@@ -261,7 +292,30 @@ dom.speedInput.addEventListener("input", () => {
 
 window.addEventListener("keydown", (event) => {
     if (dom.stage.hidden) return;
-    if (event.target.closest("input, select, textarea")) return;
+    // Ctrl/Cmd + S：拦截浏览器保存网页弹窗，实时编辑下立刻落盘并重编译
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        if (state.algo?.id === "live") {
+            api.persistEditor();
+            api.compileLive(false);
+            state.message = "已保存到本地并重新计算步骤。";
+            api.markDirty();
+        }
+        return;
+    }
+    // F10 步过、Shift+F11 步出（在编辑器聚焦时也可用）
+    if (event.key === "F10" && state.algo?.id === "live") {
+        event.preventDefault();
+        jumpBy("over");
+        return;
+    }
+    if (event.key === "F11" && event.shiftKey && state.algo?.id === "live") {
+        event.preventDefault();
+        jumpBy("out");
+        return;
+    }
+    // 兼容 CodeMirror 6 的 contenteditable，防止敲代码时空格或 R 误触播放/重置
+    if (event.target.closest("input, select, textarea, [contenteditable='true'], .cm-editor")) return;
     if (event.code === "Space") {
         event.preventDefault();
         if (state.playing) pause();
@@ -274,6 +328,13 @@ window.addEventListener("keydown", (event) => {
         event.preventDefault();
         pause();
         back();
+    } else if (event.key === "Home") {
+        event.preventDefault();
+        reset();
+    } else if (event.key === "End" && state.ops.length) {
+        event.preventDefault();
+        pause();
+        api.seekTo(state.ops.length);
     } else if (event.key === "r" || event.key === "R") {
         reset();
     }

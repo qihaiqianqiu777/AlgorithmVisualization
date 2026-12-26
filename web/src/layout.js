@@ -194,6 +194,38 @@ function renderVars() {
         empty.textContent = state.cursor === 0 ? "还没执行到变量。" : "这一步没有变量。";
         dom.varList.append(empty);
     }
+    const hotspots = Object.entries(state.lineHits || {})
+        .map(([line, count]) => ({ line: Number(line), count: Number(count) }))
+        .filter((item) => item.line > 0 && item.count > 0)
+        .sort((a, b) => b.count - a.count || a.line - b.line)
+        .slice(0, 5);
+    if (hotspots.length) {
+        const maxCount = hotspots[0].count || 1;
+        const title = document.createElement("div");
+        title.className = "var-label";
+        title.textContent = "热点行 (Top 5)";
+        dom.varList.append(title);
+        for (const item of hotspots) {
+            const row = document.createElement("button");
+            row.type = "button";
+            row.className = "var-row hotspot-row";
+            row.title = `点击定位到第 ${item.line} 行`;
+            const lineSpan = document.createElement("span");
+            lineSpan.textContent = `L${item.line}`;
+            const barWrap = document.createElement("span");
+            barWrap.className = "hotspot-bar";
+            const fill = document.createElement("i");
+            fill.style.width = `${Math.max(8, Math.round((item.count / maxCount) * 100))}%`;
+            barWrap.append(fill);
+            const countSpan = document.createElement("span");
+            countSpan.textContent = `${item.count}×`;
+            row.append(lineSpan, barWrap, countSpan);
+            row.addEventListener("click", () => {
+                state.monaco?.highlightLine(item.line);
+            });
+            dom.varList.append(row);
+        }
+    }
 }
 
 function renderEditorChrome() {

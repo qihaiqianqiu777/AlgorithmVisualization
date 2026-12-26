@@ -51,7 +51,7 @@ button { cursor: pointer; }
     gap: 4px;
     padding: 8px 0;
     background: var(--activity);
-    border-right: 1px solid #252526;
+    border-right: 3px solid #111111;
 }
 
 .activity button, .activity-mark {
@@ -62,15 +62,15 @@ button { cursor: pointer; }
     border: 0;
     border-left: 2px solid transparent;
     background: transparent;
-    color: #858585;
+    color: #111111;
     text-decoration: none;
     font-size: 11px;
     font-weight: 700;
 }
 
 .activity button.is-on {
-    color: #ffffff;
-    border-left-color: #ffffff;
+    color: #111111;
+    border-left-color: #111111;
 }
 
 .activity svg { width: 24px; height: 24px; }
@@ -994,7 +994,7 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
     min-height: 96px;
 }
 
-.monaco-editor .view-lines {
+#monaco .cm-content, #monaco .cm-gutters {
     font-size: var(--code-font-size, 14px) !important;
 }
 
@@ -1264,12 +1264,6 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 
 .intro-mock-code, .intro-mock-board { color: #111111; }
 
-.activity { background: #ffd400; border-right: 3px solid #111111; }
-
-.activity button { color: #111111; border-left-color: transparent; }
-
-.activity button.is-on { color: #111111; border-left-color: #111111; }
-
 .sidebar { background: #111111; border-right: 3px solid #111111; color: #f4f4f4; }
 
 .sidebar-head, .sidebar-section, .folder-name, .file { color: #f4f4f4; }
@@ -1334,17 +1328,10 @@ canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .canvas-wrap { margin: 8px; }
 #monaco, #code-list { margin: 0; }
 
-.monaco-editor .margin-view-overlays .codicon,
-.monaco-editor .cldr .codicon {
-    color: #111111 !important;
-}
-
 .transport {
     background: #111111;
-    border-color: #111111;
+    border: 3px solid #111111;
 }
-
-.transport { border-width: 3px; }
 
 .transport button, .transport button.is-toggle {
     border: 2px solid #111111;
@@ -1456,4 +1443,122 @@ button, input, select, .intro-cards article, .intro-faq details { border-radius:
 @keyframes step-flash {
     from { background: #ffe14a !important; }
     to { background: rgba(255, 225, 74, 0.34) !important; }
+}
+
+.io-drawer {
+    margin-top: 10px;
+    border-top: 2px solid #ffd400;
+    padding-top: 8px;
+}
+
+.io-drawer summary {
+    cursor: pointer;
+    font-weight: 700;
+    color: #ffd400;
+    margin-bottom: 6px;
+}
+
+.io-label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+    color: #f4f4f4;
+    margin-bottom: 6px;
+}
+
+#stdin-input, .stdout-output {
+    width: 100%;
+    background: #14120a;
+    color: #f4f4f4;
+    border: 2px solid #ffd400;
+    padding: 6px 8px;
+    font-family: var(--mono);
+    font-size: 12px;
+    margin: 0;
+}
+
+.stdout-output {
+    min-height: 36px;
+    max-height: 120px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.step-table-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+#step-filter {
+    flex: 1 1 160px;
+    padding: 4px 8px;
+    background: #111111;
+    color: #ffd400;
+    border: 2px solid #111111;
+}
+
+.step-table-bar button {
+    padding: 4px 8px;
+    background: #ffd400;
+    color: #111111;
+    border: 2px solid #111111;
+    font-weight: 700;
+}
+
+.step-table-bar button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.step-pager-info {
+    font-size: 12px;
+    font-weight: 700;
+    color: #111111;
+}
+
+/* Round 4: 实时编辑精选模板下拉框与热点行计数条 */
+.tools .preset-select {
+    background: var(--bg);
+    color: var(--ink);
+    border: 2px solid var(--ink);
+    font-weight: 700;
+    font-size: 12px;
+    padding: 4px 8px;
+    cursor: pointer;
+}
+
+.hotspot-row {
+    width: 100%;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    align-items: center;
+    gap: 8px;
+    text-align: left;
+}
+
+.hotspot-row:hover {
+    background: rgba(255, 212, 0, 0.22);
+}
+
+.hotspot-bar {
+    flex: 1;
+    height: 8px;
+    background: rgba(17, 17, 17, 0.14);
+    border: 1px solid var(--ink);
+    overflow: hidden;
+    display: inline-flex;
+}
+
+.hotspot-bar > i {
+    display: block;
+    height: 100%;
+    background: #ff7a18;
 }

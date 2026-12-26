@@ -253,3 +253,62 @@ export function downloadFileName(name) {
 export function payloadForDownload(source) {
     return String(source ?? "");
 }
+
+export function exportWorkspaceJson(store) {
+    return JSON.stringify({
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        live: store.live ?? null,
+        files: store.files || [],
+        groups: store.groups || [],
+        placement: store.placement || {},
+        breakpoints: store.breakpoints || {},
+    }, null, 2);
+}
+
+export function mergeWorkspaceJson(store, rawText) {
+    let parsed;
+    try {
+        parsed = JSON.parse(String(rawText || ""));
+    } catch {
+        throw new Error("备份文件不是合法的 JSON 格式。");
+    }
+    const incoming = normalizeStore(parsed);
+    let addedFiles = 0;
+    let addedGroups = 0;
+    const existingGroupIds = new Set(store.groups.map((g) => g.id));
+    for (const group of incoming.groups) {
+        if (existingGroupIds.has(group.id)) continue;
+        store.groups.push({ id: group.id, title: group.title });
+        existingGroupIds.add(group.id);
+        addedGroups += 1;
+    }
+    const existingFileIds = new Set(store.files.map((f) => f.id));
+    const existingNames = new Set(store.files.map((f) => f.name));
+    for (const file of incoming.files) {
+        if (existingFileIds.has(file.id)) {
+            const target = store.files.find((f) => f.id === file.id);
+            if (target) target.source = file.source;
+            continue;
+        }
+        let name = file.name;
+        if (existingNames.has(name)) {
+            const base = name.replace(/\.cpp$/i, "");
+            name = `${base}-恢复.cpp`;
+        }
+        store.files.push({ id: file.id, name, source: file.source });
+        existingFileIds.add(file.id);
+        existingNames.add(name);
+        addedFiles += 1;
+    }
+    for (const [id, groupId] of Object.entries(incoming.placement)) {
+        if (isKnownGroup(store, groupId)) store.placement[id] = groupId;
+    }
+    for (const [id, lines] of Object.entries(incoming.breakpoints)) {
+        if (lines.length) store.breakpoints[id] = lines;
+    }
+    if (typeof incoming.live === "string" && !store.live) {
+        store.live = incoming.live;
+    }
+    return { addedFiles, addedGroups };
+}

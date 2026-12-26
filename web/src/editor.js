@@ -28,7 +28,7 @@ import {
     drawSpecFromSource,
     runLiveCode,
 } from "./fluxa-runner.js";
-import { shareHash } from "./share.js";
+import { decodeSourceCompact, shareHashCompact } from "./share.js";
 
 const compileWaits = new Map();
 let compileSerial = 0;
@@ -66,6 +66,14 @@ function applyCompileSuccess(result, source, autoplay, previousCursor) {
     state.playing = Boolean(autoplay && result.ops.length);
     state.breakArmed = BREAK_CLEAR;
     state.liveVars = result.initialVars || { locals: [], globals: [] };
+    state.liveStdout = result.stdout || "";
+    state.callTree = result.callTree || [];
+    state.lineHits = result.lineHits || {};
+    if (result.treeView) {
+        state.showHeapTree = true;
+        state.showCallTree = false;
+    }
+    paintConsoleOutput();
     state.drawName = result.drawName || "";
     if ((result.drawNames || []).length > 1 && result.drawName) {
         state.message = `柱子画的是 vector<int> ${result.drawName}，其余 vector<int> 画在下面。`;
@@ -97,6 +105,10 @@ function applyCompileError(error, source, options) {
     state.compiling = false;
     state.playing = false;
     state.wait = 0;
+    state.liveStdout = "";
+    state.callTree = [];
+    state.lineHits = {};
+    paintConsoleOutput();
     state.liveError = error instanceof LiveCodeError
         ? error
         : new LiveCodeError(error?.message || "这段代码没法运行", error?.line || 1, error?.column || 1);
@@ -128,9 +140,15 @@ function publishCompile(previousKind) {
     api.markDirty();
 }
 
+function paintConsoleOutput() {
+    const out = document.querySelector("#stdout-output");
+    if (!out) return;
+    out.textContent = state.liveStdout ? state.liveStdout : "（无标准输出）";
+}
+
 function compileLiveNow(source, autoplay, previousKind, previousCursor, options) {
     try {
-        applyCompileSuccess(runLiveCode(source), source, autoplay, previousCursor);
+        applyCompileSuccess(runLiveCode(source, state.liveStdin), source, autoplay, previousCursor);
     } catch (error) {
         applyCompileError(error, source, options);
     }
@@ -178,7 +196,7 @@ function compileLive(autoplay, options = {}) {
     }
     const id = ++compileSerial;
     compileWaits.set(id, { source, autoplay, previousKind, previousCursor, options, generation });
-    worker.postMessage({ id, source, generation });
+    worker.postMessage({ id, source, stdin: state.liveStdin, generation });
 }
 
 function loadLiveExample(source) {
@@ -235,9 +253,9 @@ function showEditorFailure() {
 
 async function loadMonacoModule() {
     try {
-        return await import("../vendor/monaco.js");
+        return await import("../vendor/editor.js");
     } catch {
-        return import(`../vendor/monaco.js?retry=${Date.now()}`);
+        return import(`../vendor/editor.js?retry=${Date.now()}`);
     }
 }
 
@@ -273,43 +291,7 @@ async function ensureMonaco(initial) {
         onFontSize: (size) => applyFontSize(size, true),
     });
     state.monaco.setFontSize(state.fontSize);
-    paintEditorTheme();
     return state.monaco;
-}
-
-function paintEditorTheme() {
-    const monaco = globalThis.monaco;
-    if (!monaco || paintEditorTheme.done) return;
-    paintEditorTheme.done = true;
-    monaco.editor.defineTheme("algoviz", {
-        base: "vs-dark",
-        inherit: true,
-        rules: [
-            { token: "keyword", foreground: "7AA2FF", fontStyle: "bold" },
-            { token: "string", foreground: "FF7A18" },
-            { token: "comment", foreground: "C4B15A" },
-            { token: "number", foreground: "FFE14A" },
-        ],
-        colors: {
-            "editor.background": "#14120A",
-            "editor.foreground": "#F4F4F4",
-            "editorLineNumber.foreground": "#5C4E12",
-            "editorLineNumber.activeForeground": "#111111",
-            "editorGutter.background": "#FFD400",
-            "editorGutter.foldingControlForeground": "#111111",
-            "editor.lineHighlightBackground": "#00000000",
-            "editor.lineHighlightBorder": "#00000000",
-            "editor.selectionBackground": "#2F6BFF66",
-            "editorCursor.foreground": "#FFD400",
-            "editorWidget.background": "#14120A",
-        },
-    });
-    monaco.editor.setTheme("algoviz");
-    monaco.editor.getEditors?.()[0]?.updateOptions?.({
-        renderLineHighlight: "gutter",
-        lineNumbersMinChars: 2,
-        lineDecorationsWidth: 10,
-    });
 }
 
 // 打开实时编辑：装上 Monaco、恢复断点，然后 compileLive(false)。失败只显示编辑器错误，不改播放状态以外的页面。
@@ -322,7 +304,19 @@ async function openLive() {
         if (!state.monaco && dom.monacoHost.textContent.includes("编辑器加载中")) showEditorFailure();
     }, 8000);
     let source = api.sourceFor(state.userFileId);
-    if (state.shareCode) {
+    if (!state.shareCode && state.shareToken?.startsWith("z:")) {
+        try {
+            state.shareCode = await decodeSourceCompact(state.shareToken);
+        } catch {
+            state.shareCode = "";
+        }
+    }
+    if (state.pendingLiveSource) {
+        source = state.pendingLiveSource;
+        state.pendingLiveSource = "";
+        updateSource(files, state.userFileId || "live", source);
+        try { saveFileStore(files, localStorage); } catch { /* 转换的代码这次没存下。 */ }
+    } else if (state.shareCode) {
         source = state.shareCode;
         updateSource(files, state.userFileId || "live", source);
         try { saveFileStore(files, localStorage); } catch { /* 分享的代码这次没存下。 */ }
@@ -372,7 +366,6 @@ Object.assign(api, {
     loadMonacoModule,
     preloadMonaco,
     ensureMonaco,
-    paintEditorTheme,
     openLive,
     activeSource,
 });
@@ -410,12 +403,13 @@ document.querySelector("#download-code").addEventListener("click", () => {
 document.querySelector("#share-code")?.addEventListener("click", async () => {
     if (state.algo?.id !== "live") return;
     const source = state.monaco?.getValue() || api.sourceFor(state.userFileId);
-    const url = `${location.origin}${location.pathname}${shareHash(source, [...state.breakpoints])}`;
+    const hash = await shareHashCompact(source, [...state.breakpoints]);
+    const url = `${location.origin}${location.pathname}${hash}`;
     try {
         await navigator.clipboard.writeText(url);
-        state.message = "分享链接已复制。别人打开后会看到这段代码。";
+        state.message = "分享链接已复制（已压缩）。别人打开后会看到这段代码。";
     } catch {
-        location.hash = shareHash(source);
+        location.hash = hash;
         state.message = "分享链接已经写进地址栏。";
     }
     api.markDirty();
@@ -423,3 +417,12 @@ document.querySelector("#share-code")?.addEventListener("click", async () => {
 
 document.querySelector("#font-down")?.addEventListener("click", () => applyFontSize(state.fontSize - FONT_STEP));
 document.querySelector("#font-up")?.addEventListener("click", () => applyFontSize(state.fontSize + FONT_STEP));
+
+document.querySelector("#stdin-input")?.addEventListener("input", (event) => {
+    state.liveStdin = event.target.value || "";
+    if (state.algo?.id !== "live") return;
+    clearTimeout(state.liveTimer);
+    state.liveTimer = setTimeout(() => {
+        if (state.algo?.id === "live") compileLive(false);
+    }, 350);
+});

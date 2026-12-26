@@ -7,20 +7,54 @@ function bucketKey(r, g, b) {
     return ((r & 0xf8) << 16) | ((g & 0xf8) << 8) | (b & 0xf8);
 }
 
+// 保留核心主题与高亮色，避免大面积背景抗锯齿灰边把细箭头/高亮边框挤出 256 色调色板
+const RESERVED_COLORS = [
+    [17, 17, 17],     // #111111 墨黑
+    [20, 18, 10],     // #14120a 画布深底
+    [244, 244, 244],  // #f4f4f4 浅灰白
+    [255, 255, 255],  // #ffffff 纯白
+    [255, 212, 0],    // #ffd400 主题黄
+    [255, 225, 74],   // #ffe14a 亮黄高亮
+    [47, 107, 255],   // #2f6bff 焦点蓝
+    [255, 122, 24],   // #ff7a18 交换橙
+    [31, 157, 85],    // #1f9d55 完成绿
+    [227, 155, 50],   // #e39b32 过渡橙
+    [61, 116, 214],   // #3d74d6 步进蓝
+];
+
 function paletteFromFrames(frames) {
     const counts = new Map();
     for (const frame of frames) {
         const data = frame.data;
         for (let i = 0; i < data.length; i += 16) {
-            const key = bucketKey(data[i], data[i + 1], data[i + 2]);
-            counts.set(key, (counts.get(key) || 0) + 1);
+            const r = data[i];
+            const g = data[i + 1];
+            const b = data[i + 2];
+            const key = bucketKey(r, g, b);
+            // 高饱和度像素给予权重加成，保护小面积高亮色不被背景像素淹没
+            const chroma = Math.max(r, g, b) - Math.min(r, g, b);
+            const weight = chroma >= 48 ? 6 : 1;
+            counts.set(key, (counts.get(key) || 0) + weight);
         }
     }
-    const ranked = [...counts.entries()].sort((left, right) => right[1] - left[1]).slice(0, 256);
-    const colors = ranked.map(([key]) => [(key >> 16) & 255, (key >> 8) & 255, key & 255]);
+    const colors = [];
+    const indexByKey = new Map();
+    const pushColor = (r, g, b) => {
+        const key = bucketKey(r, g, b);
+        if (indexByKey.has(key) || colors.length >= 256) return;
+        indexByKey.set(key, colors.length);
+        colors.push([r, g, b]);
+    };
+    for (const [r, g, b] of RESERVED_COLORS) {
+        if (counts.has(bucketKey(r, g, b))) pushColor(r, g, b);
+    }
+    const ranked = [...counts.entries()].sort((left, right) => right[1] - left[1]);
+    for (const [key] of ranked) {
+        if (colors.length >= 256) break;
+        pushColor((key >> 16) & 255, (key >> 8) & 255, key & 255);
+    }
     if (!colors.length) colors.push([0, 0, 0]);
     while (colors.length < 256) colors.push(colors[colors.length - 1]);
-    const indexByKey = new Map(ranked.map(([key], index) => [key, index]));
     return { colors, indexByKey };
 }
 

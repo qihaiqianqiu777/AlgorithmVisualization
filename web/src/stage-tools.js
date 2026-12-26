@@ -7,7 +7,8 @@ import { api } from "./api.js";
 import { dom, state } from "./session.js";
 import { CATALOG, COMPLEXITY } from "./catalog.js";
 import { liveLegend } from "./cpp-view.js";
-import { BUBBLE_SOURCE, QUEUE_BFS_SOURCE, STACK_DFS_SOURCE } from "./fluxa-runner.js";
+import { BUBBLE_SOURCE, QUEUE_BFS_SOURCE, RECURSION_SOURCE, STACK_DFS_SOURCE } from "./fluxa-runner.js";
+import { LIVE_PRESETS, liveSourceForAlgo } from "./live-templates.js";
 import { emptyGraph, graphFromSample, parseIntList } from "./model.js";
 
 function renderStageChrome() {
@@ -67,14 +68,66 @@ function actionButton(label, onClick) {
 }
 
 // 改图或改数据时如果动画停在半路，先把选择控件拨回去，等重置后再应用。
+function openCurrentInLive() {
+    const source = liveSourceForAlgo(state.algo?.id, {
+        array: state.array,
+        graph: state.graph,
+    });
+    if (!source) return;
+    state.pendingLiveSource = source;
+    state.shareBreakpoints = [];
+    location.hash = "#/live";
+}
+
 function renderTools() {
     dom.tools.replaceChildren();
     if (state.algo.id === "live") {
+        const treeBtn = actionButton(state.showCallTree ? "返回数据视图" : "调用树", () => {
+            state.showCallTree = !state.showCallTree;
+            if (state.showCallTree) state.showHeapTree = false;
+            renderTools();
+            api.markDirty();
+        });
+        treeBtn.classList.toggle("is-on", state.showCallTree);
+        const presetSelect = document.createElement("select");
+        presetSelect.className = "preset-select";
+        presetSelect.setAttribute("aria-label", "选择高频算法模板");
+        const firstOpt = document.createElement("option");
+        firstOpt.value = "";
+        firstOpt.textContent = "精选模板…";
+        presetSelect.append(firstOpt);
+        for (const preset of LIVE_PRESETS) {
+            const opt = document.createElement("option");
+            opt.value = preset.id;
+            opt.textContent = preset.label;
+            presetSelect.append(opt);
+        }
+        presetSelect.addEventListener("change", () => {
+            const picked = LIVE_PRESETS.find((item) => item.id === presetSelect.value);
+            presetSelect.value = "";
+            if (!picked) return;
+            state.showCallTree = picked.view === "calltree";
+            state.showHeapTree = picked.view === "tree";
+            api.loadLiveExample(picked.source);
+        });
         dom.tools.append(
-            actionButton("冒泡示例", () => api.loadLiveExample(BUBBLE_SOURCE)),
-            actionButton("队列广度优先", () => api.loadLiveExample(QUEUE_BFS_SOURCE)),
-            actionButton("栈深度优先", () => api.loadLiveExample(STACK_DFS_SOURCE)),
+            actionButton("冒泡示例", () => { state.showCallTree = false; state.showHeapTree = false; api.loadLiveExample(BUBBLE_SOURCE); }),
+            actionButton("队列广度优先", () => { state.showCallTree = false; state.showHeapTree = false; api.loadLiveExample(QUEUE_BFS_SOURCE); }),
+            actionButton("栈深度优先", () => { state.showCallTree = false; state.showHeapTree = false; api.loadLiveExample(STACK_DFS_SOURCE); }),
+            actionButton("递归调用树", () => { state.showCallTree = true; state.showHeapTree = false; api.loadLiveExample(RECURSION_SOURCE); }),
+            presetSelect,
+            treeBtn,
         );
+        if (state.liveKind === "array") {
+            const heapBtn = actionButton(state.showHeapTree ? "柱状图" : "堆树视图", () => {
+                state.showHeapTree = !state.showHeapTree;
+                if (state.showHeapTree) state.showCallTree = false;
+                renderTools();
+                api.markDirty();
+            });
+            heapBtn.classList.toggle("is-on", state.showHeapTree);
+            dom.tools.append(heapBtn);
+        }
         if (state.liveKind === "graph") {
             dom.tools.append(
                 toolButton("add", "添加"),
@@ -137,11 +190,15 @@ function renderTools() {
                 state.message = "画布已清空。";
                 api.invalidate();
             }),
+            actionButton("改代码试跑", () => openCurrentInLive()),
         );
         return;
     }
 
-    dom.tools.append(actionButton("随机数据", () => reshuffle()));
+    dom.tools.append(
+        actionButton("随机数据", () => reshuffle()),
+        actionButton("改代码试跑", () => openCurrentInLive()),
+    );
     if (state.algo.family === "binary") {
         dom.tools.append(actionButton("目标不在数组里", () => {
             if (api.editingLocked()) {
@@ -228,6 +285,39 @@ function renderOptions() {
         });
         label.append(document.createTextNode("排序"), select);
         dom.options.append(label);
+
+        const cmpLabel = document.createElement("label");
+        cmpLabel.className = "choice";
+        const cmpSelect = document.createElement("select");
+        const offOpt = document.createElement("option");
+        offOpt.value = "";
+        offOpt.textContent = "关闭";
+        cmpSelect.append(offOpt);
+        for (const item of CATALOG.filter((entry) => entry.family === "sort" && entry.id !== algo.id)) {
+            const opt = document.createElement("option");
+            opt.value = item.id;
+            opt.textContent = `对比 ${item.name}`;
+            cmpSelect.append(opt);
+        }
+        cmpSelect.value = state.compareId && state.compareId !== algo.id ? state.compareId : "";
+        cmpSelect.addEventListener("change", () => {
+            const nextId = cmpSelect.value;
+            const apply = () => {
+                state.compareId = nextId;
+                state.compare = null;
+                state.message = nextId ? "已开启双算法并排对比模式。" : "已关闭对比模式。";
+                api.invalidate();
+                api.prepare();
+            };
+            if (api.editingLocked()) {
+                cmpSelect.value = state.compareId || "";
+                api.lockNotice("重置后会切换对比模式。", apply);
+                return;
+            }
+            apply();
+        });
+        cmpLabel.append(document.createTextNode("对比"), cmpSelect);
+        dom.options.append(cmpLabel);
     }
 
     if (algo.kind === "array") {

@@ -770,6 +770,9 @@ export function settleArraySwap(visual) {
     const { i, j } = visual.swap;
     if (i >= 0 && j >= 0 && i < visual.display.length && j < visual.display.length) {
         [visual.display[i], visual.display[j]] = [visual.display[j], visual.display[i]];
+        if (Array.isArray(visual.shown) && i < visual.shown.length && j < visual.shown.length) {
+            [visual.shown[i], visual.shown[j]] = [visual.shown[j], visual.shown[i]];
+        }
     }
     visual.swap = null;
 }

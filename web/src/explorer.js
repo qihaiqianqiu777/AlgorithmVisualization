@@ -17,7 +17,9 @@ import {
     deleteGroup,
     deleteUserFile,
     groupOf,
+    exportWorkspaceJson,
     importSource,
+    mergeWorkspaceJson,
     matchesFileQuery,
     renameGroup,
     renameUserFile,
@@ -157,7 +159,27 @@ function renderFileTree() {
     openLocal.className = "sidebar-action";
     openLocal.textContent = "打开本地文件";
     openLocal.addEventListener("click", () => document.querySelector("#open-cpp").click());
-    actions.append(create, addGroup, openLocal);
+    const backup = document.createElement("button");
+    backup.type = "button";
+    backup.className = "sidebar-action";
+    backup.textContent = "备份工作区";
+    backup.title = "把所有自建文件、栏目和断点导出为 JSON";
+    backup.addEventListener("click", () => {
+        const blob = new Blob([exportWorkspaceJson(files)], { type: "application/json" });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = "algviz-workspace-backup.json";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+        state.message = "已导出工作区备份 JSON。";
+        api.markDirty();
+    });
+    const restore = document.createElement("button");
+    restore.type = "button";
+    restore.className = "sidebar-action";
+    restore.textContent = "恢复备份";
+    restore.addEventListener("click", () => document.querySelector("#import-workspace")?.click());
+    actions.append(create, addGroup, openLocal, backup, restore);
     const search = document.createElement("input");
     search.type = "search";
     search.className = "file-search";
@@ -422,4 +444,22 @@ document.querySelector("#sidebar-toggle").addEventListener("click", () => {
 });
 document.querySelector("#activity-files").addEventListener("click", () => {
     if (window.matchMedia("(max-width: 860px)").matches) dom.sidebar.classList.toggle("is-open");
+});
+
+document.querySelector("#import-workspace")?.addEventListener("change", async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+        const text = await file.text();
+        const { addedFiles, addedGroups } = mergeWorkspaceJson(files, text);
+        try { saveFileStore(files, localStorage); } catch { /* 忽略本地存储异常 */ }
+        renderFileTree();
+        renderWelcome();
+        state.message = `已恢复备份：新增 ${addedFiles} 个文件、${addedGroups} 个栏目。`;
+        api.markDirty();
+    } catch (error) {
+        state.message = error?.message || "备份文件读取失败。";
+        api.markDirty();
+    }
 });

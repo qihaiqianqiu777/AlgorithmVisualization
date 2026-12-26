@@ -1,9 +1,17 @@
 import * as esbuild from "esbuild";
-import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 
 await mkdir("vendor", { recursive: true });
 await copyFile("node_modules/fluxa-webcp/dist/index.esm.js", "vendor/fluxa-webcp.js");
 await writeFile("vendor/fluxa-webcp.js", patchFluxa(await readFile("vendor/fluxa-webcp.js", "utf8")));
+
+// 清理旧版 Monaco 残留产物
+await Promise.all([
+    rm("vendor/monaco.js", { force: true }),
+    rm("vendor/monaco.css", { force: true }),
+    rm("vendor/editor.worker.js", { force: true }),
+    rm("vendor/assets", { recursive: true, force: true }),
+]);
 
 function patchFluxa(source) {
     if (source.includes("traceStatements(")) return source;
@@ -140,22 +148,10 @@ function patchFluxa(source) {
 }
 
 await esbuild.build({
-    entryPoints: ["src/monaco-entry.js"],
+    entryPoints: ["src/editor-cm.js"],
     bundle: true,
+    minify: true,
     format: "esm",
-    outfile: "vendor/monaco.js",
-    loader: {
-        ".ttf": "file",
-        ".css": "css",
-    },
-    assetNames: "assets/[name]",
-    logLevel: "info",
-});
-
-await esbuild.build({
-    entryPoints: ["node_modules/monaco-editor/esm/vs/editor/editor.worker.js"],
-    bundle: true,
-    format: "esm",
-    outfile: "vendor/editor.worker.js",
+    outfile: "vendor/editor.js",
     logLevel: "info",
 });

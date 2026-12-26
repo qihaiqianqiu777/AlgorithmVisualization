@@ -128,6 +128,14 @@ function renderStats() {
         return;
     }
 
+    if (state.compare) {
+        const a = state.compare.primary;
+        const b = state.compare.secondary;
+        addStat("规模", String(state.array?.values.length || 0));
+        addStat(`A·${a.algo.name}`, `比 ${a.visual.compares ?? 0} / 换 ${a.visual.swaps ?? 0}`);
+        addStat(`B·${b.algo.name}`, `比 ${b.visual.compares ?? 0} / 换 ${b.visual.swaps ?? 0}`);
+        return;
+    }
     addStat("规模", String(state.array?.values.length || 0));
     addStat("比较", String(visual.compares ?? 0));
     if (state.algo.id === "live" || state.algo.family === "sort") addStat("交换", String(visual.swaps ?? 0));

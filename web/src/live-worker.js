@@ -6,9 +6,9 @@
 import { LiveCodeError, runLiveCode } from "./fluxa-runner.js";
 
 self.onmessage = (event) => {
-    const { id, source, generation } = event.data || {};
+    const { id, source, stdin, generation } = event.data || {};
     try {
-        const result = runLiveCode(source);
+        const result = runLiveCode(source, stdin);
         self.postMessage({ id, generation, ok: true, result });
     } catch (error) {
         self.postMessage({

@@ -177,6 +177,39 @@ function drawLine(ctx, from, to, color, width, dashed) {
     ctx.restore();
 }
 
+function drawCurvedArrow(ctx, from, to, offset, color, lineWidth, dashed) {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    const cx = (from.x + to.x) / 2 + nx * offset;
+    const cy = (from.y + to.y) / 2 + ny * offset;
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineWidth;
+    if (dashed) ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.quadraticCurveTo(cx, cy, to.x, to.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const angle = Math.atan2(to.y - cy, to.x - cx);
+    const head = 11;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(to.x, to.y);
+    ctx.lineTo(to.x - head * Math.cos(angle - Math.PI / 6), to.y - head * Math.sin(angle - Math.PI / 6));
+    ctx.lineTo(to.x - head * Math.cos(angle + Math.PI / 6), to.y - head * Math.sin(angle + Math.PI / 6));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    return {
+        x: 0.25 * from.x + 0.5 * cx + 0.25 * to.x,
+        y: 0.25 * from.y + 0.5 * cy + 0.25 * to.y,
+    };
+}
+
 export function drawGraph(ctx, width, height, scene, time) {
     const metrics = metricsFor(width, height);
     drawGrid(ctx, width, height);
@@ -194,6 +227,9 @@ export function drawGraph(ctx, width, height, scene, time) {
     const accepted = visual?.accepted ?? new Set();
     const parent = visual?.parent ?? new Map();
     const focusEdge = visual?.focusEdge;
+    const directedPairs = directed
+        ? new Set(model.edges.map((e) => `${e.from}->${e.to}`))
+        : null;
 
     for (const edge of model.edges) {
         const fromNode = byId.get(edge.from);
@@ -203,6 +239,7 @@ export function drawGraph(ctx, width, height, scene, time) {
         const to = nodePoint(toNode, metrics);
         const key = edgeId(edge.from, edge.to, directed);
         const reverse = edgeId(edge.to, edge.from, directed);
+        const hasReverse = Boolean(directed && edge.from !== edge.to && directedPairs.has(`${edge.to}->${edge.from}`));
         const chosen = accepted.has(key) || (!directed && accepted.has(reverse));
         const focused = focusEdge && (
             (focusEdge[0] === edge.from && focusEdge[1] === edge.to) ||
@@ -212,7 +249,10 @@ export function drawGraph(ctx, width, height, scene, time) {
         const end = trimToCircle(to, from, metrics.radius + (directed ? 2 : 0));
         const color = focused ? ORANGE : chosen ? YELLOW : BLUE;
         const lineWidth = focused ? 5 : chosen ? 4 : 2;
-        if (focused && !motionReduced()) {
+        let labelMid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+        if (hasReverse) {
+            labelMid = drawCurvedArrow(ctx, start, end, 26, color, lineWidth, Boolean(focused && !motionReduced()));
+        } else if (focused && !motionReduced()) {
             ctx.save();
             ctx.strokeStyle = color;
             ctx.lineWidth = lineWidth;
@@ -227,7 +267,7 @@ export function drawGraph(ctx, width, height, scene, time) {
         else drawLine(ctx, start, end, color, lineWidth, false);
 
         if (weighted) {
-            const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+            const mid = labelMid;
             const label = String(edge.weight);
             ctx.font = "700 13px WenQuanYi Micro Hei, PingFang SC, sans-serif";
             const box = ctx.measureText(label).width + 12;
@@ -314,7 +354,7 @@ export function drawGraph(ctx, width, height, scene, time) {
         const order = visual?.order.get(node.id);
         const distance = showDistance ? visual?.distance.get(node.id) : undefined;
         if (order != null) {
-            drawBadge(ctx, point.x + radius * 0.7, point.y - radius * 0.75, String(order + 1), BLUE);
+            drawBadge(ctx, point.x - radius * 0.72, point.y - radius * 0.72, String(order + 1), BLUE);
         }
         if (distance != null) {
             ctx.font = "700 12px WenQuanYi Micro Hei, PingFang SC, sans-serif";
@@ -386,7 +426,85 @@ function barColor(index, visual) {
     return BLUE;
 }
 
-export function drawArray(ctx, width, height, visual, time) {
+const NON_POINTER_NAMES = new Set([
+    "n", "m", "k", "sum", "ans", "best", "total", "target", "key", "val", "value",
+    "temp", "tmp", "count", "cnt", "len", "size", "seen", "found", "res", "result", "diff",
+]);
+
+export function extractArrayPointers(vars, count) {
+    const byIndex = new Map();
+    if (!vars || !count) return byIndex;
+    const locals = vars.locals || [];
+    for (const item of locals) {
+        const name = String(item?.name || "");
+        if (!name || NON_POINTER_NAMES.has(name.toLowerCase())) continue;
+        const text = String(item?.value ?? "").trim();
+        if (!/^-?\d+$/.test(text)) continue;
+        const idx = Number(text);
+        if (idx < 0 || idx >= count) continue;
+        if (!byIndex.has(idx)) byIndex.set(idx, []);
+        const list = byIndex.get(idx);
+        if (list.length < 3 && !list.includes(name)) list.push(name);
+    }
+    return byIndex;
+}
+
+export function barHeightForValue(value, minValue, maxValue, maxHeight) {
+    if (minValue < 0) {
+        const span = Math.max(1, maxValue - minValue);
+        return 16 + ((value - minValue) / span) * Math.max(16, maxHeight - 16);
+    }
+    const ceiling = Math.max(maxValue, 1);
+    return Math.max(12, (value / ceiling) * maxHeight);
+}
+
+export function arrayBarLayout(width, height, values, vars = null) {
+    const count = values?.length || 0;
+    if (!count) return null;
+    const gap = count > 14 ? 6 : 12;
+    const padX = 24;
+    const pointers = extractArrayPointers(vars, count);
+    const padBottom = pointers.size ? 56 : 42;
+    const padTop = 36;
+    const usable = width - padX * 2;
+    const barWidth = Math.max(16, Math.min(64, (usable - gap * (count - 1)) / count));
+    const total = barWidth * count + gap * (count - 1);
+    const origin = (width - total) / 2;
+    const baseline = height - padBottom;
+    const maxHeight = Math.max(40, baseline - padTop);
+    const minValue = Math.min(...values);
+    const maxValue = Math.max(...values);
+    const slot = barWidth + gap;
+    return { count, gap, padX, pointers, padBottom, padTop, barWidth, origin, baseline, maxHeight, minValue, maxValue, slot };
+}
+
+export function hitBar(width, height, values, px, py, vars = null) {
+    const layout = arrayBarLayout(width, height, values, vars);
+    if (!layout) return null;
+    for (let index = 0; index < layout.count; index += 1) {
+        const x = layout.origin + index * layout.slot;
+        if (px < x - 2 || px > x + layout.barWidth + 2) continue;
+        const barHeight = barHeightForValue(values[index], layout.minValue, layout.maxValue, layout.maxHeight);
+        const y = layout.baseline - barHeight;
+        if (py >= Math.min(y - 14, layout.baseline - 24) && py <= layout.baseline + 22) {
+            return {
+                index,
+                value: values[index],
+                x,
+                y,
+                width: layout.barWidth,
+                height: barHeight,
+                baseline: layout.baseline,
+                maxHeight: layout.maxHeight,
+                minValue: layout.minValue,
+                maxValue: layout.maxValue,
+            };
+        }
+    }
+    return null;
+}
+
+export function drawArray(ctx, width, height, visual, time, vars = null) {
     drawGrid(ctx, width, height);
     const values = visual?.display ?? [];
     if (!values.length) {
@@ -400,7 +518,8 @@ export function drawArray(ctx, width, height, visual, time) {
     const count = values.length;
     const gap = count > 14 ? 6 : 12;
     const padX = 24;
-    const padBottom = 42;
+    const pointers = extractArrayPointers(vars, count);
+    const padBottom = pointers.size ? 56 : 42;
     const padTop = 36;
     const usable = width - padX * 2;
     const barWidth = Math.max(16, Math.min(64, (usable - gap * (count - 1)) / count));
@@ -408,7 +527,8 @@ export function drawArray(ctx, width, height, visual, time) {
     const origin = (width - total) / 2;
     const baseline = height - padBottom;
     const maxHeight = Math.max(40, baseline - padTop);
-    const maxValue = Math.max(...values, 1);
+    const minValue = Math.min(...values);
+    const maxValue = Math.max(...values);
     const slot = barWidth + gap;
     const heights = shownValues(visual, values);
     const reduce = motionReduced();
@@ -432,7 +552,7 @@ export function drawArray(ctx, width, height, visual, time) {
     values.forEach((value, index) => {
         const hot = visual.highlights.includes(index);
         const bounce = hot && !reduce ? 1 + Math.sin(time / 120) * 0.045 : 1;
-        const barHeight = Math.max(12, (heights[index] / maxValue) * maxHeight * bounce);
+        const barHeight = barHeightForValue(heights[index], minValue, maxValue, maxHeight) * bounce;
         const x = origin + index * slot + (shift.get(index) ?? 0);
         const y = baseline - barHeight;
         const color = barColor(index, visual);
@@ -481,8 +601,166 @@ export function drawArray(ctx, width, height, visual, time) {
                 ctx.font = "700 11px WenQuanYi Micro Hei, PingFang SC, sans-serif";
                 ctx.fillText(tags.join(""), x + barWidth / 2, baseline + 24);
             }
+        } else {
+            const ptags = pointers.get(index);
+            if (ptags?.length) {
+                const label = ptags.join(",");
+                ctx.save();
+                ctx.font = "700 11px Menlo, Consolas, monospace";
+                const pillW = Math.min(barWidth + 12, ctx.measureText(label).width + 10);
+                const px = x + barWidth / 2;
+                const py = baseline + 25;
+                ctx.fillStyle = YELLOW;
+                ctx.fillRect(px - pillW / 2, py, pillW, 18);
+                ctx.strokeStyle = INK;
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(px - pillW / 2, py, pillW, 18);
+                ctx.fillStyle = INK;
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillText(label, px, py + 9.5);
+                ctx.restore();
+            }
         }
     });
+}
+
+// 完全二叉树 / 堆视图：把一维数组按 0-indexed 堆结构画成树（parent=(i-1)/2）
+export function drawHeapTree(ctx, width, height, visual, time = 0, vars = null) {
+    drawGrid(ctx, width, height);
+    const values = visual?.display ?? [];
+    if (!values.length) {
+        ctx.fillStyle = "#bbbbbb";
+        ctx.font = "16px WenQuanYi Micro Hei, PingFang SC, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(visual?.note || "先生成一组数据", width / 2, height / 2);
+        return;
+    }
+    const count = values.length;
+    const levels = Math.floor(Math.log2(count)) + 1;
+    const padX = 28;
+    const padTop = 36;
+    const padBottom = 42;
+    const levelGap = levels > 1 ? Math.min(88, (height - padTop - padBottom) / (levels - 1)) : 0;
+    const maxCols = 1 << (levels - 1);
+    const radius = Math.max(14, Math.min(24, (width - padX * 2) / Math.max(maxCols * 2.6, 6)));
+    const pointers = extractArrayPointers(vars, count);
+    const reduce = motionReduced();
+    const pos = [];
+
+    for (let i = 0; i < count; i += 1) {
+        const level = Math.floor(Math.log2(i + 1));
+        const offset = i - ((1 << level) - 1);
+        const slots = 1 << level;
+        const x = padX + ((offset + 0.5) / slots) * (width - padX * 2);
+        const y = padTop + level * levelGap;
+        pos.push({ x, y });
+    }
+
+    // 先画父子连线
+    for (let i = 1; i < count; i += 1) {
+        const p = Math.floor((i - 1) / 2);
+        const parentPt = pos[p];
+        const childPt = pos[i];
+        const hot = visual.highlights.includes(i) && visual.highlights.includes(p);
+        ctx.save();
+        ctx.strokeStyle = hot ? ORANGE : YELLOW;
+        ctx.lineWidth = hot ? 3.5 : 2;
+        ctx.beginPath();
+        ctx.moveTo(parentPt.x, parentPt.y);
+        ctx.lineTo(childPt.x, childPt.y);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // 再画树节点
+    for (let i = 0; i < count; i += 1) {
+        const pt = pos[i];
+        const hot = visual.highlights.includes(i);
+        const pulse = hot && !reduce ? 1 + Math.sin(time / 120) * 0.08 : 1;
+        const r = radius * pulse;
+        const fill = barColor(i, visual);
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(pt.x + 3, pt.y + 3, r, 0, Math.PI * 2);
+        ctx.fillStyle = hot ? ORANGE : YELLOW;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, r, 0, Math.PI * 2);
+        ctx.fillStyle = fill;
+        ctx.fill();
+        ctx.lineWidth = hot ? 3 : 2;
+        ctx.strokeStyle = INK;
+        ctx.stroke();
+        ctx.fillStyle = inkFor(fill);
+        ctx.font = `700 ${Math.max(11, Math.round(r * 0.72))}px "WenQuanYi Micro Hei", "PingFang SC", sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(String(values[i]), pt.x, pt.y + 0.5);
+        ctx.restore();
+
+        // 下标角标
+        drawBadge(ctx, pt.x - r * 0.78, pt.y - r * 0.78, String(i), "#252526");
+        const ptags = pointers.get(i);
+        if (ptags?.length) {
+            drawBadge(ctx, pt.x, pt.y + r + 11, ptags.join(","), ORANGE);
+        }
+    }
+}
+
+// 双算法并排对比模式：上下分屏同步绘制两个排序算法与实时记分牌
+export function drawCompareArrays(ctx, width, height, compare, cursor, time = 0) {
+    if (!compare) return;
+    const half = Math.floor(height / 2);
+    const headerH = 28;
+    const panels = [
+        { top: 0, h: half, side: compare.primary, tag: "A" },
+        { top: half, h: height - half, side: compare.secondary, tag: "B" },
+    ];
+    for (const panel of panels) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, panel.top, width, panel.h);
+        ctx.clip();
+        ctx.translate(0, panel.top + headerH);
+        drawArray(ctx, width, Math.max(40, panel.h - headerH), panel.side.visual, time, null);
+        ctx.restore();
+
+        // 顶栏记分牌
+        ctx.save();
+        ctx.fillStyle = "#1d1a0f";
+        ctx.fillRect(0, panel.top, width, headerH);
+        ctx.strokeStyle = YELLOW;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, panel.top + headerH);
+        ctx.lineTo(width, panel.top + headerH);
+        ctx.stroke();
+        const total = panel.side.ops.length;
+        const done = cursor >= total && total > 0;
+        const stepNow = Math.min(cursor, total);
+        const v = panel.side.visual;
+        const badgeText = `${panel.tag} · ${panel.side.algo.name}`;
+        ctx.fillStyle = YELLOW;
+        ctx.font = "700 12px WenQuanYi Micro Hei, PingFang SC, sans-serif";
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(badgeText, 12, panel.top + headerH / 2);
+        const statsText = `步 ${stepNow}/${total}   比较 ${v.compares ?? 0}   交换 ${v.swaps ?? 0}${v.assigns ? `   写入 ${v.assigns}` : ""}${done ? "   ✓ 已完成" : ""}`;
+        ctx.fillStyle = done ? "#7ef29d" : PAPER;
+        ctx.textAlign = "right";
+        ctx.fillText(statsText, width - 12, panel.top + headerH / 2);
+        ctx.restore();
+    }
+    // 中间粗分隔线
+    ctx.save();
+    ctx.strokeStyle = YELLOW;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, half);
+    ctx.lineTo(width, half);
+    ctx.stroke();
+    ctx.restore();
 }
 
 export function drawTable(ctx, width, height, table, time = 0) {
@@ -553,13 +831,64 @@ export function drawStructures(ctx, width, height, structures, time = 0) {
         ctx.font = "12px WenQuanYi Micro Hei, PingFang SC, sans-serif";
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        const head = item.kind === "queue" ? "队头" : item.kind === "stack" ? "栈底" : "数组";
+        const isPq = item.kind === "pq_max" || item.kind === "pq_min";
+        const isMap = item.kind === "map";
+        const head = item.kind === "queue"
+            ? "队头"
+            : item.kind === "stack"
+                ? "栈底"
+                : item.kind === "pq_max"
+                    ? "大根堆顶"
+                    : item.kind === "pq_min"
+                        ? "小根堆顶"
+                        : isMap
+                            ? "映射"
+                            : "数组";
         const tail = item.kind === "queue" ? "队尾" : item.kind === "stack" ? "栈顶" : "";
         ctx.fillText(`${item.name} ${head}`, 8, top + rowHeight / 2);
         const labelWidth = 36;
-        const startX = 86;
+        const startX = isPq ? 104 : 86;
         const gap = 6;
         const available = Math.max(40, width - startX - labelWidth - 12);
+        if (isMap) {
+            const entries = item.entries || [];
+            if (!entries.length) {
+                ctx.fillStyle = YELLOW;
+                ctx.fillText("空", startX, top + rowHeight / 2);
+                return;
+            }
+            const cardH = Math.max(24, Math.min(34, rowHeight - 10));
+            const cardW = Math.max(54, Math.min(96, (available - gap * Math.max(0, entries.length - 1)) / entries.length));
+            const y = top + (rowHeight - cardH) / 2;
+            entries.forEach((entry, index) => {
+                const x = startX + index * (cardW + gap);
+                if (x + cardW > width - 8) return;
+                const hot = item.activeKey && String(entry.key) === String(item.activeKey);
+                const keyW = Math.max(22, Math.floor(cardW * 0.44));
+                const valW = cardW - keyW;
+                ctx.fillStyle = hot ? ORANGE : YELLOW;
+                ctx.fillRect(x + 3, y + 3, cardW, cardH);
+                ctx.fillStyle = hot ? ORANGE : YELLOW;
+                ctx.fillRect(x, y, keyW, cardH);
+                ctx.fillStyle = hot ? "#2b250d" : BLUE;
+                ctx.fillRect(x + keyW, y, valW, cardH);
+                ctx.strokeStyle = INK;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(x, y, cardW, cardH);
+                ctx.beginPath();
+                ctx.moveTo(x + keyW, y);
+                ctx.lineTo(x + keyW, y + cardH);
+                ctx.stroke();
+                ctx.font = "700 11px Menlo, Consolas, monospace";
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillStyle = INK;
+                ctx.fillText(String(entry.key), x + keyW / 2, y + cardH / 2, keyW - 4);
+                ctx.fillStyle = "#ffffff";
+                ctx.fillText(String(entry.value), x + keyW + valW / 2, y + cardH / 2, valW - 4);
+            });
+            return;
+        }
         const room = Math.max(36, Math.min(84, rowHeight * 0.62));
         const size = cells.length
             ? Math.max(28, Math.min(room, (available - gap * Math.max(0, cells.length - 1)) / cells.length))
@@ -572,12 +901,12 @@ export function drawStructures(ctx, width, height, structures, time = 0) {
         cells.forEach((value, index) => {
             const x = startX + index * (size + gap);
             const y = top + Math.max(4, (rowHeight - size) / 2);
-            const front = item.kind === "queue" && index === 0;
+            const front = (item.kind === "queue" || isPq) && index === 0;
             const back = index === cells.length - 1;
             const hot = front || (item.kind === "stack" && back);
             const bounce = hot && !reduce ? 1 + Math.sin((time + index * 40) / 140) * 0.1 : 1;
             const cellSize = Math.min(size, rowHeight - 8) * bounce;
-            const cell = front ? YELLOW : back ? ORANGE : BLUE;
+            const cell = isPq && index === 0 ? ORANGE : front ? YELLOW : back && !isPq ? ORANGE : BLUE;
             ctx.fillStyle = hot ? ORANGE : YELLOW;
             ctx.fillRect(x + 4, y + 4, cellSize, cellSize);
             ctx.fillStyle = cell;
@@ -593,4 +922,96 @@ export function drawStructures(ctx, width, height, structures, time = 0) {
         ctx.textAlign = "left";
         if (tail) ctx.fillText(tail, endX, top + rowHeight / 2);
     });
+}
+
+export function layoutCallTree(width, height, callTree, cursor) {
+    const visible = (callTree || []).filter((node) => node.enteredAt <= Math.max(1, cursor));
+    if (!visible.length) return { visible: [], pos: new Map(), boxes: [] };
+    const byDepth = new Map();
+    let maxDepth = 0;
+    for (const node of visible) {
+        if (!byDepth.has(node.depth)) byDepth.set(node.depth, []);
+        byDepth.get(node.depth).push(node);
+        if (node.depth > maxDepth) maxDepth = node.depth;
+    }
+    const padX = 28;
+    const padY = 30;
+    const rowGap = maxDepth > 0 ? Math.min(72, (height - padY * 2) / maxDepth) : 0;
+    const pos = new Map();
+    const boxes = [];
+    for (const [depth, row] of byDepth) {
+        const y = padY + depth * rowGap;
+        const stepX = (width - padX * 2) / (row.length + 1);
+        row.forEach((node, idx) => {
+            const x = padX + stepX * (idx + 1);
+            const label = node.args ? `${node.fn}(${node.args})` : `${node.fn}()`;
+            const w = Math.min(160, Math.max(58, label.length * 7.6 + 18));
+            const h = 26;
+            pos.set(node.id, { x, y });
+            boxes.push({ node, label, x, y, w, h });
+        });
+    }
+    return { visible, pos, boxes };
+}
+
+export function hitCallTreeNode(width, height, callTree, cursor, px, py) {
+    const { boxes } = layoutCallTree(width, height, callTree, cursor);
+    for (let i = boxes.length - 1; i >= 0; i -= 1) {
+        const b = boxes[i];
+        if (px >= b.x - b.w / 2 && px <= b.x + b.w / 2 && py >= b.y - b.h / 2 && py <= b.y + b.h / 2) {
+            return b.node;
+        }
+    }
+    return null;
+}
+
+// 绘制递归/函数调用树：按当前播放步数 cursor 动态展开已进入的调用节点（点击任意节点可跳转到该调用步）
+export function drawCallTree(ctx, width, height, callTree, cursor, activeCallId = -1) {
+    drawGrid(ctx, width, height);
+    const { visible, pos, boxes } = layoutCallTree(width, height, callTree, cursor);
+    if (!visible.length) {
+        ctx.fillStyle = "#bbbbbb";
+        ctx.font = "15px WenQuanYi Micro Hei, PingFang SC, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("当前代码没有可展示的函数调用树（写一个递归函数如 fib(n) 试试）", width / 2, height / 2);
+        return;
+    }
+
+    // 先画父子连线
+    for (const node of visible) {
+        if (node.parentId < 0 || !pos.has(node.parentId)) continue;
+        const p = pos.get(node.parentId);
+        const c = pos.get(node.id);
+        const active = node.id === activeCallId;
+        ctx.save();
+        ctx.strokeStyle = active ? YELLOW : BLUE;
+        ctx.lineWidth = active ? 3 : 2;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y + 14);
+        ctx.lineTo(c.x, c.y - 14);
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // 再画调用节点
+    for (const box of boxes) {
+        const { node, label, x, y, w, h } = box;
+        const isActive = node.id === activeCallId;
+        const isDone = node.exitedAt > 0 && cursor >= node.exitedAt && !isActive;
+        ctx.save();
+        ctx.font = "700 12px Menlo, Consolas, monospace";
+        const boxW = Math.min(160, Math.max(w, ctx.measureText(label).width + 16));
+        const fill = isActive ? YELLOW : isDone ? "#1f9d55" : BLUE;
+        ctx.fillStyle = fill;
+        ctx.fillRect(x - boxW / 2, y - h / 2, boxW, h);
+        ctx.strokeStyle = isActive ? ORANGE : INK;
+        ctx.lineWidth = isActive ? 3 : 2;
+        ctx.strokeRect(x - boxW / 2, y - h / 2, boxW, h);
+        ctx.fillStyle = inkFor(fill);
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, x, y + 0.5, boxW - 8);
+        ctx.restore();
+    }
 }

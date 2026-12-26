@@ -155,6 +155,25 @@ int main() {
 }
 `;
 
+export const RECURSION_SOURCE = `#include <bits/stdc++.h>
+using namespace std;
+
+int fib(int n) {
+    if (n <= 1) return n;
+    int a = fib(n - 1);
+    int b = fib(n - 2);
+    return a + b;
+}
+
+int main() {
+    vector<int> ans;
+    for (int i = 0; i <= 5; ++i) {
+        ans.push_back(fib(i));
+    }
+    return 0;
+}
+`;
+
 const CONTAINER_PRELUDE = [
     "void __av_qpush(vector<int>& q, int x) { q.push_back(x); }",
     "int __av_qfront(vector<int>& q) { return (int)q[0]; }",
@@ -169,6 +188,64 @@ const CONTAINER_PRELUDE = [
     "int __av_stop(vector<int>& s) { return (int)s.back(); }",
     "void __av_spop(vector<int>& s) { s.pop_back(); }",
     "bool __av_sempty(vector<int>& s) { return s.empty(); }",
+    "void __av_pqpush(vector<int>& h, int x) {",
+    "    h.push_back(x);",
+    "    int i = (int)h.size() - 1;",
+    "    while (i > 0) {",
+    "        int p = (i - 1) / 2;",
+    "        if (h[p] < h[i]) { swap(h[p], h[i]); i = p; }",
+    "        else break;",
+    "    }",
+    "}",
+    "int __av_pqtop(vector<int>& h) { return (int)h[0]; }",
+    "void __av_pqpop(vector<int>& h) {",
+    "    if (h.empty()) return;",
+    "    if ((int)h.size() == 1) { h.pop_back(); return; }",
+    "    h[0] = h.back();",
+    "    h.pop_back();",
+    "    int n = (int)h.size();",
+    "    int i = 0;",
+    "    while (true) {",
+    "        int l = 2 * i + 1;",
+    "        int r = 2 * i + 2;",
+    "        int best = i;",
+    "        if (l < n && h[l] > h[best]) best = l;",
+    "        if (r < n && h[r] > h[best]) best = r;",
+    "        if (best == i) break;",
+    "        swap(h[i], h[best]);",
+    "        i = best;",
+    "    }",
+    "}",
+    "bool __av_pqempty(vector<int>& h) { return h.empty(); }",
+    "void __av_pqminpush(vector<int>& h, int x) {",
+    "    h.push_back(x);",
+    "    int i = (int)h.size() - 1;",
+    "    while (i > 0) {",
+    "        int p = (i - 1) / 2;",
+    "        if (h[p] > h[i]) { swap(h[p], h[i]); i = p; }",
+    "        else break;",
+    "    }",
+    "}",
+    "int __av_pqmintop(vector<int>& h) { return (int)h[0]; }",
+    "void __av_pqminpop(vector<int>& h) {",
+    "    if (h.empty()) return;",
+    "    if ((int)h.size() == 1) { h.pop_back(); return; }",
+    "    h[0] = h.back();",
+    "    h.pop_back();",
+    "    int n = (int)h.size();",
+    "    int i = 0;",
+    "    while (true) {",
+    "        int l = 2 * i + 1;",
+    "        int r = 2 * i + 2;",
+    "        int best = i;",
+    "        if (l < n && h[l] < h[best]) best = l;",
+    "        if (r < n && h[r] < h[best]) best = r;",
+    "        if (best == i) break;",
+    "        swap(h[i], h[best]);",
+    "        i = best;",
+    "    }",
+    "}",
+    "bool __av_pqminempty(vector<int>& h) { return h.empty(); }",
 ].join("\n");
 
 export class LiveCodeError extends Error {
@@ -285,9 +362,80 @@ function visitArgument(state) {
     return Number.isFinite(value) ? value : null;
 }
 
+// 词法级屏蔽注释与字符串/字符字面量（保留换行与字符偏移），避免正则误伤注释或字符串里的代码片段。
+export function maskNonCode(source) {
+    const text = String(source || "");
+    const out = new Array(text.length);
+    let mode = "code";
+    for (let i = 0; i < text.length; i += 1) {
+        const ch = text[i];
+        const next = text[i + 1];
+        if (mode === "line") {
+            if (ch === "\n") {
+                mode = "code";
+                out[i] = "\n";
+            } else {
+                out[i] = " ";
+            }
+            continue;
+        }
+        if (mode === "block") {
+            if (ch === "*" && next === "/") {
+                out[i] = " ";
+                out[i + 1] = " ";
+                i += 1;
+                mode = "code";
+            } else {
+                out[i] = ch === "\n" ? "\n" : " ";
+            }
+            continue;
+        }
+        if (mode === "string" || mode === "char") {
+            if (ch === "\\" && i + 1 < text.length) {
+                out[i] = " ";
+                out[i + 1] = next === "\n" ? "\n" : " ";
+                i += 1;
+                continue;
+            }
+            out[i] = ch === "\n" ? "\n" : " ";
+            if ((mode === "string" && ch === "\"") || (mode === "char" && ch === "'")) {
+                mode = "code";
+            }
+            continue;
+        }
+        if (ch === "/" && next === "/") {
+            mode = "line";
+            out[i] = " ";
+            out[i + 1] = " ";
+            i += 1;
+            continue;
+        }
+        if (ch === "/" && next === "*") {
+            mode = "block";
+            out[i] = " ";
+            out[i + 1] = " ";
+            i += 1;
+            continue;
+        }
+        if (ch === "\"") {
+            mode = "string";
+            out[i] = " ";
+            continue;
+        }
+        if (ch === "'") {
+            mode = "char";
+            out[i] = " ";
+            continue;
+        }
+        out[i] = ch;
+    }
+    return out.join("");
+}
+
 export function drawSpecFromSource(source) {
     const text = String(source || "");
     const explicit = text.match(/@algviz\s+draw:\s*([A-Za-z_]\w*)/);
+    const treeHint = text.match(/@algviz\s+tree:\s*([A-Za-z_]\w*)/);
     const names = [];
     const seen = new Set();
     for (const match of text.matchAll(/vector\s*<\s*int\s*>\s+([A-Za-z_]\w*)/g)) {
@@ -301,9 +449,10 @@ export function drawSpecFromSource(source) {
             hits: (text.match(new RegExp(`\\b${name}\\s*\\[`, "g")) || []).length,
         }))
         .sort((left, right) => right.hits - left.hits);
+    const requestedTree = treeHint && names.includes(treeHint[1]) ? treeHint[1] : "";
     const requested = explicit && names.includes(explicit[1]) ? explicit[1] : "";
-    const name = requested || indexed.find((item) => item.hits > 0)?.name || names[0] || "";
-    return { name, names, values: name ? readInitializer(text, name) : [] };
+    const name = requestedTree || requested || indexed.find((item) => item.hits > 0)?.name || names[0] || "";
+    return { name, names, values: name ? readInitializer(text, name) : [], tree: Boolean(treeHint) };
 }
 
 export function matrixNamesFromSource(source) {
@@ -495,32 +644,42 @@ function swappedPair(before, after) {
 }
 
 export function graphSpecFromSource(source) {
+    const masked = maskNonCode(source);
     const edges = [];
     const pattern = /addEdge\s*\(\s*(?:[^,)]+,\s*)?(\d+)\s*,\s*(\d+)\s*\)/g;
-    for (const match of source.matchAll(pattern)) {
+    for (const match of masked.matchAll(pattern)) {
         edges.push({ from: Number(match[1]), to: Number(match[2]), weight: 1 });
     }
     let count = 0;
-    const sized = source.match(/vector\s*<\s*vector\s*<\s*int\s*>\s*>\s+\w+\s*\(\s*(\d+)\s*\)/);
-    if (sized) count = Number(sized[1]);
+    const sized = masked.match(/vector\s*<\s*vector\s*<\s*int\s*>\s*>\s+(\w+)\s*\(\s*(\d+)\s*\)/);
+    const adjName = sized ? sized[1] : "";
+    if (sized) count = Number(sized[2]);
+    // 兼容直接写 adj[u].push_back(v) 建图（无 addEdge 时）
+    if (!edges.length && adjName) {
+        const seen = new Set();
+        const pushRe = new RegExp(`\\b${adjName}\\s*\\[\\s*(\\d+)\\s*\\]\\s*\\.\\s*push_back\\s*\\(\\s*(\\d+)\\s*\\)`, "g");
+        for (const match of masked.matchAll(pushRe)) {
+            const u = Number(match[1]);
+            const v = Number(match[2]);
+            const key = u < v ? `${u}-${v}` : `${v}-${u}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            edges.push({ from: u, to: v, weight: 1 });
+        }
+    }
     for (const edge of edges) count = Math.max(count, edge.from + 1, edge.to + 1);
-    if (!count && /\bvisit\s*\(/.test(source)) count = 7;
+    if (!count && /\bvisit\s*\(/.test(masked)) count = 7;
     let startId = 0;
-    const start = source.match(/\b(?:bfs|dfs)\s*\(\s*\w+\s*,\s*\w+\s*,\s*(\d+)\s*\)/);
+    const start = masked.match(/\b(?:bfs|dfs)\s*\(\s*\w+\s*,\s*\w+\s*,\s*(\d+)\s*\)/);
     if (start) startId = Number(start[1]);
     return { count, edges, startId };
 }
 
-function isInComment(source, index) {
-    const start = source.lastIndexOf("\n", index - 1) + 1;
-    return source.slice(start, index).includes("//");
-}
-
-function findParen(text, openIndex) {
+function findParen(maskedText, openIndex) {
     let depth = 0;
-    for (let index = openIndex; index < text.length; index += 1) {
-        if (text[index] === "(") depth += 1;
-        else if (text[index] === ")") {
+    for (let index = openIndex; index < maskedText.length; index += 1) {
+        if (maskedText[index] === "(") depth += 1;
+        else if (maskedText[index] === ")") {
             depth -= 1;
             if (depth === 0) return index;
         }
@@ -529,11 +688,11 @@ function findParen(text, openIndex) {
 }
 
 function renderContainerCall(kind, method, name, args) {
-    const prefix = kind === "stack" ? "s" : "q";
+    const prefix = kind === "stack" ? "s" : kind === "pq_max" ? "pq" : kind === "pq_min" ? "pqmin" : "q";
     if (method === "push") return `__av_${prefix}push(${name}, ${args})`;
     if (kind === "queue" && method === "front") return `__av_qfront(${name})`;
     if (kind === "queue" && method === "back") return `__av_qback(${name})`;
-    if (kind === "stack" && method === "top") return `__av_stop(${name})`;
+    if ((kind === "stack" || kind === "pq_max" || kind === "pq_min") && method === "top") return `__av_${prefix}top(${name})`;
     if (method === "pop") return `__av_${prefix}pop(${name})`;
     if (method === "empty") return `__av_${prefix}empty(${name})`;
     return null;
@@ -547,33 +706,45 @@ export function userLine(fluxaLine, insertAt, offset) {
     return line - offset;
 }
 
-// 把 queue<int> / stack<int> 换成 vector，并在 include 后面插入辅助函数。offset 是插进去的行数。
+// 词法安全地把 queue<int> / stack<int> / priority_queue<int> 换成 vector，并在 include 后面插入辅助函数。
+// 跳过 // 注释、/* */ 块注释与字符串/字符字面量；offset 是插进去的行数。
 export function prepareFluxaSource(source) {
+    const raw = String(source || "");
+    const maskedDecl = maskNonCode(raw);
     const kinds = new Map();
-    const declared = source.split("\n").map((line) => {
-        const commentAt = line.indexOf("//");
-        const code = commentAt >= 0 ? line.slice(0, commentAt) : line;
-        const rest = commentAt >= 0 ? line.slice(commentAt) : "";
-        const next = code.replace(
-            /(?:std\s*::\s*)?(queue|stack)\s*<\s*int\s*>\s*(&?)\s*([A-Za-z_]\w*)/g,
-            (_full, kind, ref, name) => {
-                kinds.set(name, kind);
-                return `vector<int>${ref ? "&" : ""} ${name}`;
-            },
-        );
-        return next + rest;
-    }).join("\n");
-    if (kinds.size === 0) {
-        return { source, kinds, insertAt: 0, offset: 0 };
+    const pqMinRe = /(?:std\s*::\s*)?priority_queue\s*<\s*(int|long\s+long)\s*,\s*(?:std\s*::\s*)?vector\s*<\s*(?:int|long\s+long)\s*>\s*,\s*(?:std\s*::\s*)?greater\s*<\s*(?:int|long\s+long)?\s*>\s*>\s*(&?)\s*([A-Za-z_]\w*)/g;
+    const pqMaxRe = /(?:std\s*::\s*)?priority_queue\s*<\s*(int|long\s+long)\s*>\s*(&?)\s*([A-Za-z_]\w*)/g;
+    const qsRe = /(?<![A-Za-z0-9_])(?:std\s*::\s*)?(queue|stack)\s*<\s*(int|long\s+long)\s*>\s*(&?)\s*([A-Za-z_]\w*)/g;
+    const allDecls = [];
+    for (const m of maskedDecl.matchAll(pqMinRe)) {
+        allDecls.push({ index: m.index, length: m[0].length, kind: "pq_min", elemType: m[1], ref: m[2], name: m[3] });
+    }
+    for (const m of maskedDecl.matchAll(pqMaxRe)) {
+        allDecls.push({ index: m.index, length: m[0].length, kind: "pq_max", elemType: m[1], ref: m[2], name: m[3] });
+    }
+    for (const m of maskedDecl.matchAll(qsRe)) {
+        allDecls.push({ index: m.index, length: m[0].length, kind: m[1], elemType: m[2], ref: m[3], name: m[4] });
+    }
+    allDecls.sort((a, b) => a.index - b.index);
+    if (!allDecls.length) {
+        return { source: raw, kinds, insertAt: 0, offset: 0 };
+    }
+    let declared = raw;
+    for (let i = allDecls.length - 1; i >= 0; i -= 1) {
+        const d = allDecls[i];
+        kinds.set(d.name, d.kind);
+        const replacement = `vector<${d.elemType}>${d.ref ? "&" : ""} ${d.name}`;
+        declared = declared.slice(0, d.index) + replacement + declared.slice(d.index + d.length);
     }
     const names = [...kinds.keys()].map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
     let rewritten = declared;
     for (let guard = 0; guard < 1000; guard += 1) {
+        const masked = maskNonCode(rewritten);
         const call = new RegExp(`\\b(${names})\\s*\\.\\s*(push|pop|front|back|top|empty)\\s*\\(`, "g");
-        const matches = [...rewritten.matchAll(call)].filter((match) => !isInComment(rewritten, match.index));
+        const matches = [...masked.matchAll(call)];
         if (!matches.length) break;
         const match = matches[matches.length - 1];
-        const close = findParen(rewritten, match.index + match[0].length - 1);
+        const close = findParen(masked, match.index + match[0].length - 1);
         if (close < 0) break;
         const args = rewritten.slice(match.index + match[0].length, close);
         const rendered = renderContainerCall(kinds.get(match[1]), match[2], match[1], args);
@@ -641,6 +812,26 @@ export function syncGraphSource(source, graph) {
         next = next.replace(startRe, (_full, fn) => `${fn}(${name}, visited, ${graph.startId})`);
     }
     return { ok: true, source: next };
+}
+
+// 把画布上拖动/修改后的数组值写回 C++ 源码中的 vector<int> name = { ... } 初始化列表
+export function syncArraySource(source, name, values) {
+    const raw = String(source || "");
+    const targetName = String(name || "").trim();
+    if (!targetName || !Array.isArray(values) || !values.length) {
+        return { ok: false, reason: "没有可写回的数组数据。" };
+    }
+    const masked = maskNonCode(raw);
+    const escaped = targetName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp(`(vector\\s*<\\s*(?:int|long\\s+long)\\s*>\\s+${escaped}\\s*(?:=\\s*)?)\\{([^}]*)\\}`);
+    const match = re.exec(masked);
+    if (!match) {
+        return { ok: false, reason: `代码里没有 vector<int> ${targetName} = {...} 这种初始化写法，没法直接写回。` };
+    }
+    const start = match.index + match[1].length;
+    const end = match.index + match[0].length;
+    const formatted = `{${values.map((v) => Math.round(Number(v) || 0)).join(", ")}}`;
+    return { ok: true, source: raw.slice(0, start) + formatted + raw.slice(end) };
 }
 
 function presetPosition(id, count) {
@@ -733,6 +924,39 @@ function snapshotVars(state) {
     return { locals, globals };
 }
 
+export function parseMapValue(text) {
+    const raw = String(text || "").trim();
+    if (!raw.startsWith("{") || !raw.endsWith("}")) return [];
+    const inner = raw.slice(1, -1).trim();
+    if (!inner) return [];
+    const entries = [];
+    for (const part of inner.split(",")) {
+        const colon = part.indexOf(":");
+        if (colon < 0) continue;
+        const key = part.slice(0, colon).trim();
+        const value = part.slice(colon + 1).trim();
+        if (key) entries.push({ key, value });
+    }
+    return entries;
+}
+
+function readMaps(state) {
+    const list = [];
+    const seen = new Set();
+    for (const item of varsOf(state)) {
+        if (!item?.name || item.name.startsWith("__av_") || item.kind !== "map" || seen.has(item.name)) continue;
+        seen.add(item.name);
+        const entries = parseMapValue(item.value);
+        list.push({
+            name: item.name,
+            kind: "map",
+            entries,
+            values: entries.map((e) => `${e.key}:${e.value}`),
+        });
+    }
+    return list;
+}
+
 function readStructures(state, kinds) {
     const list = [];
     for (const [name, kind] of kinds) {
@@ -740,11 +964,14 @@ function readStructures(state, kinds) {
         if (!values) continue;
         list.push({ name, kind, values });
     }
+    for (const mp of readMaps(state)) {
+        list.push(mp);
+    }
     return list;
 }
 
 // 先查花括号，再解释。同一步停太久会当成死循环停下来，不把页面卡住。
-export function runLiveCode(source) {
+export function runLiveCode(source, stdin = "") {
     const braces = braceIssue(source);
     if (braces) throw new LiveCodeError(braces.message, braces.line, braces.column);
     const prepared = prepareFluxaSource(source);
@@ -759,7 +986,7 @@ export function runLiveCode(source) {
         throw new LiveCodeError(translate(error.message), adjusted.line, adjusted.column);
     }
 
-    const session = new DebugSession(prepared.source);
+    const session = new DebugSession(prepared.source, String(stdin || ""));
     const lines = source.split("\n");
     const draw = drawSpecFromSource(source);
     const tableNames = matrixNamesFromSource(source);
@@ -776,25 +1003,134 @@ export function runLiveCode(source) {
     let lastUserLine = 1;
     let cachedRows = null;
     let tableSerial = 0;
-    const graphSource = /\bvoid\s+visit\s*\(/.test(source) || /\baddEdge\s*\(/.test(source);
+    const maskedSource = maskNonCode(source);
+    const graphSpecPreview = graphSpecFromSource(source);
+    const graphSource = /\bvoid\s+visit\s*\(/.test(maskedSource)
+        || /\baddEdge\s*\(/.test(maskedSource)
+        || (graphSpecPreview.edges.length > 0 && graphSpecPreview.count > 0);
     const kind = tableName ? "table" : graphSource ? "graph" : "array";
     const trackVisited = graphSource && !tableName;
     let previousMasks = trackVisited ? boolMasks(session.getState()) : new Map();
     const initialVars = snapshotVars(session.getState());
+    const callTreeNodes = [];
+    const activeCallFrames = [];
+    const lineHits = {};
+    const prevMapEntries = new Map();
 
-    function finish(op, state, arr) {
-        op.vars = snapshotVars(state);
-        op.stack = (state.callStack || [])
+    function syncCallTree(state, stepIndex) {
+        const frames = (state.callStack || [])
             .map((frame) => frame?.functionName)
             .filter((name) => name && !name.startsWith("__av_"));
+        // 忽略最顶层 main，只记录被调用函数（递归/子函数）
+        const userFrames = frames[0] === "main" ? frames.slice(1) : frames;
+        while (activeCallFrames.length > userFrames.length) {
+            const popped = activeCallFrames.pop();
+            if (popped && popped.exitedAt < 0) popped.exitedAt = stepIndex;
+        }
+        // 检查栈顶函数是否发生变化（同层替换，例如先调用 f() 再调用 g()）
+        if (
+            activeCallFrames.length === userFrames.length &&
+            activeCallFrames.length > 0 &&
+            activeCallFrames[activeCallFrames.length - 1].fn !== userFrames[userFrames.length - 1]
+        ) {
+            const popped = activeCallFrames.pop();
+            if (popped && popped.exitedAt < 0) popped.exitedAt = stepIndex;
+        }
+        while (activeCallFrames.length < userFrames.length) {
+            const depth = activeCallFrames.length;
+            const fn = userFrames[depth];
+            const parentId = depth > 0 ? activeCallFrames[depth - 1].id : -1;
+            const topScope = (state.localVars || []).at(-1)?.vars || [];
+            const args = topScope
+                .filter((v) => v?.name && !v.name.startsWith("__av_") && v.kind !== "vector" && v.kind !== "array")
+                .slice(0, 3)
+                .map((v) => `${v.name}=${v.value}`)
+                .join(", ");
+            const node = {
+                id: callTreeNodes.length,
+                parentId,
+                depth,
+                fn,
+                args,
+                enteredAt: stepIndex,
+                exitedAt: -1,
+            };
+            callTreeNodes.push(node);
+            activeCallFrames.push(node);
+        }
+        return activeCallFrames.length ? activeCallFrames[activeCallFrames.length - 1].id : -1;
+    }
+
+    // 对连续未变化的快照按引用共享，避免大步数轨迹在内存中产生上万份重复深拷贝
+    let prevVarsKey = "";
+    let prevVarsObj = initialVars;
+    let prevStackKey = "";
+    let prevStackObj = [];
+    let prevStructKey = "";
+    let prevStructObj = [];
+    let prevBarsKey = "";
+    let prevBarsObj = null;
+
+    function finish(op, state, arr) {
+        const nextVars = snapshotVars(state);
+        const varsKey = JSON.stringify(nextVars);
+        if (varsKey === prevVarsKey) {
+            op.vars = prevVarsObj;
+        } else {
+            prevVarsKey = varsKey;
+            prevVarsObj = nextVars;
+            op.vars = nextVars;
+        }
+
+        const nextStack = (state.callStack || [])
+            .map((frame) => frame?.functionName)
+            .filter((name) => name && !name.startsWith("__av_"));
+        const stackKey = nextStack.join("|");
+        if (stackKey === prevStackKey) {
+            op.stack = prevStackObj;
+        } else {
+            prevStackKey = stackKey;
+            prevStackObj = nextStack;
+            op.stack = nextStack;
+        }
+
         const structures = readStructures(state, prepared.kinds);
+        for (const s of structures) {
+            if (s.kind !== "map") continue;
+            const prev = prevMapEntries.get(s.name) || new Map();
+            let activeKey = "";
+            for (const entry of s.entries || []) {
+                if (!prev.has(entry.key) || prev.get(entry.key) !== entry.value) {
+                    activeKey = entry.key;
+                }
+            }
+            s.activeKey = activeKey;
+            prevMapEntries.set(s.name, new Map((s.entries || []).map((e) => [e.key, e.value])));
+        }
         for (const name of draw.names) {
             if (name === draw.name) continue;
             const values = readNamedVector(state, name);
             if (values) structures.push({ name, kind: "vector", values });
         }
-        op.structures = structures;
-        if (arr) op.bars = arr.slice();
+        const structKey = structures.map((s) => `${s.kind}:${s.name}:${s.activeKey || ""}:${s.values.join(",")}`).join(";");
+        if (structKey === prevStructKey) {
+            op.structures = prevStructObj;
+        } else {
+            prevStructKey = structKey;
+            prevStructObj = structures;
+            op.structures = structures;
+        }
+
+        if (arr) {
+            const barsKey = arr.join(",");
+            if (barsKey === prevBarsKey && prevBarsObj) {
+                op.bars = prevBarsObj;
+            } else {
+                prevBarsKey = barsKey;
+                prevBarsObj = arr.slice();
+                op.bars = prevBarsObj;
+            }
+        }
         if (tableName && cachedRows) {
             op.table = {
                 name: tableName,
@@ -802,6 +1138,9 @@ export function runLiveCode(source) {
                 focus: matrixFocus(lines, lastUserLine, state, tableName),
             };
         }
+        op.activeCallId = syncCallTree(state, ops.length + 1);
+        const hitLine = (op.codeLine ?? 0) + 1;
+        if (hitLine > 0) lineHits[hitLine] = (lineHits[hitLine] || 0) + 1;
         ops.push(op);
     }
 
@@ -991,5 +1330,12 @@ export function runLiveCode(source) {
         graph: kind === "graph" ? layoutGraph(spec) : null,
         visits: seenVisits,
         initialVars,
+        stdout: traced.state.output?.stdout || "",
+        callTree: callTreeNodes.map((node) => ({
+            ...node,
+            exitedAt: node.exitedAt < 0 ? ops.length : node.exitedAt,
+        })),
+        lineHits,
+        treeView: Boolean(draw.tree),
     };
 }

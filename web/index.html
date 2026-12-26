@@ -6,17 +6,8 @@
     <meta name="theme-color" content="#ffd400">
     <title>算法可视化</title>
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="manifest" href="manifest.webmanifest">
     <link rel="stylesheet" href="styles.css">
-    <link rel="stylesheet" href="vendor/monaco.css">
-    <style>
-        .monaco-editor {
-            --vscode-editorGutter-foldingControlForeground: #111111;
-            --vscode-editor-foldPlaceholderForeground: #808080;
-        }
-            .monaco-editor .lines-decorations { background: #ffd400; }
-            .monaco-editor .margin-view-overlays .codicon,
-            .monaco-editor .margin-view-overlays .codicon::before { color: #111111 !important; }
-    </style>
 </head>
 <body>
     <div id="intro" class="intro">
@@ -105,6 +96,7 @@
             <div class="sidebar-section">算法可视化</div>
             <div id="file-tree"></div>
             <input id="open-cpp" type="file" accept=".cpp,.cc,.cxx,.h,.hpp,text/plain" hidden>
+            <input id="import-workspace" type="file" accept=".json,application/json" hidden>
             <div id="drag-ghost" class="drag-ghost" hidden></div>
         </aside>
         <div class="workbench">
@@ -144,7 +136,8 @@
                             <button type="button" id="toggle-help">语法</button>
                             <button type="button" id="toggle-steps">步骤表</button>
                             <button type="button" id="share-code">分享</button>
-                            <button type="button" id="export-png" title="把这一轮步骤导出成 GIF 动图">导出图</button>
+                            <button type="button" id="export-png" title="把这一轮步骤后台导出成 GIF 动图">导出图</button>
+                            <button type="button" id="export-video" title="录制高清 WebM 视频">导出视频</button>
                             <button type="button" id="export-json">导出步骤</button>
                         </div>
                         <div class="canvas-wrap">
@@ -174,7 +167,7 @@
                             <p id="editor-error" class="editor-error" role="alert" hidden></p>
                             <details class="editor-help">
                                 <summary>这段 C++ 能写什么</summary>
-                                <p>编辑器是 Monaco，和 VS Code 一样，有语法高亮、括号配对、自动缩进和查找替换（Ctrl+F）。行号旁边的箭头可以折叠函数、循环和花括号里的代码，再点一次展开。代码栏的 A− / A+ 改字号，刷新后还记得。按住 Ctrl 滚动滚轮也可以改字号。代码由 Fluxa-WebCP 在浏览器里解释，不是本机的 g++。</p>
+                                <p>编辑器基于 CodeMirror 6，支持 C++ 语法高亮、括号配对、自动缩进、代码折叠和查找替换（Ctrl+F），移动端也能顺畅输入。行号旁边的箭头可以折叠函数、循环和花括号里的代码，再点一次展开。代码栏的 A− / A+ 改字号，刷新后还记得。按住 Ctrl 滚动滚轮也可以改字号。代码由 Fluxa-WebCP 在浏览器里解释，不是本机的 g++。</p>
                                 <p>可以用 <code>int</code>、<code>long long</code>、<code>double</code>、<code>bool</code>、<code>char</code>、<code>string</code>、<code>vector</code>、<code>map</code>、<code>pair</code>、<code>tuple</code>、指针和引用，也可以写自己的函数和递归。<code>if</code>、<code>for</code>、<code>while</code>、范围 for、<code>cin</code> / <code>cout</code>、<code>swap</code>、<code>sort</code>、<code>#include</code>、<code>#define</code> 都可以。</p>
                                 <p>任意 <code>vector&lt;int&gt;</code> 都会画成柱子，不看变量名。有好几个时，被下标用得最多的那个画成柱子，其余的画在下面并标出名字。可以用 <code>// @algviz draw: 名字</code> 指定柱子。<code>queue&lt;int&gt;</code> 和 <code>stack&lt;int&gt;</code> 按类型画成格子。图里的 <code>bool</code> 数组写成 <code>true</code> 的下标会把对应节点标成已访问，<code>visit(u)</code> 也会。点行号左边可以下断点，播放到那一行会停下。报错会标在需要修改的那一行，并画红色波浪线。</p>
                                 <p>不支持 <code>struct</code> / <code>class</code>、<code>new</code> / <code>delete</code>。同一步停太久会当成死循环停下来，页面不会卡住。</p>
@@ -198,6 +191,14 @@
                             <p id="condition-note" class="condition-note"></p>
                             <ol id="log-list" class="log-list"></ol>
                             <div id="var-list"></div>
+                            <details class="io-drawer">
+                                <summary>输入 / 输出（cin / cout）</summary>
+                                <label class="io-label">标准输入（cin）
+                                    <textarea id="stdin-input" rows="2" placeholder="在这里填入测试数据，例如：5 1 4 2 8"></textarea>
+                                </label>
+                                <div class="io-label">标准输出（cout）</div>
+                                <pre id="stdout-output" class="stdout-output">（无标准输出）</pre>
+                            </details>
                         </section>
                         <dl id="stats" class="stats"></dl>
                     </aside>
@@ -239,8 +240,15 @@
                     </label>
                 </section>
                 <p id="shortcut-bubble" class="shortcut-bubble" hidden>空格播放，左右方向键单步，R 重置。点行号左侧放断点。</p>
-                <p class="key-hint">空格播放或暂停，左右方向键单步，R 重置。编辑器里 Ctrl+F 查找。断点只在实时编辑里可用。</p>
+                <p class="key-hint">空格播放/暂停，左右方向键单步，Home/End 跳首尾，R 重置；实时编辑支持 Ctrl+S 立刻运行、F10 步过、Shift+F11 步出、Ctrl+F 查找。</p>
                 <div id="step-table" class="step-table" hidden>
+                    <div class="step-table-bar">
+                        <input id="step-filter" type="search" placeholder="筛选行号、动作或函数名…" aria-label="筛选步骤">
+                        <span id="step-pager-info" class="step-pager-info"></span>
+                        <button type="button" id="step-prev-page">上一页</button>
+                        <button type="button" id="step-next-page">下一页</button>
+                        <button type="button" id="step-jump-cur">当前步</button>
+                    </div>
                     <table>
                         <caption>步骤表</caption>
                         <thead><tr><th>步</th><th>行</th><th>动作</th><th>调用栈</th></tr></thead>

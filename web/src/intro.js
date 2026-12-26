@@ -106,9 +106,11 @@ function startIntroDemoNow() {
 function route() {
     const parsed = parseRoute(location.hash);
     try {
-        state.shareCode = parsed.code ? decodeSource(parsed.code) : "";
+        state.shareToken = parsed.code || "";
+        state.shareCode = parsed.code && !parsed.code.startsWith("z:") ? decodeSource(parsed.code) : "";
         state.shareBreakpoints = parsed.breakpoints || [];
     } catch {
+        state.shareToken = "";
         state.shareCode = "";
         state.shareBreakpoints = [];
     }
